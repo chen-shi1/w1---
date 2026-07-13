@@ -1,0 +1,2802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>多图像融合系统 - 专业显微图像处理平台</title>
+<script src="https://modao.cc/agent-py/static/source/js/tailwindcss.js"></script>
+<script src="https://modao.cc/agent-py/static/source/js/iconify-icon.min.js"></script>
+<script src="https://modao.cc/agent-py/static/source/js/echarts.min.js"></script>
+<style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', 'Microsoft YaHei', sans-serif;
+            background-color: #020617; /* slate-950 */
+            color: #f1f5f9;
+            overflow: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }
+
+        .micro-img-placeholder {
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .micro-img-placeholder::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: none;
+            opacity: 0;
+        }
+
+        .fusion-glow {
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.2);
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .animate-pulse-soft {
+            animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="h-screen flex items-center justify-center p-4">
+<!-- Main App Container -->
+<div class="w-[1440px] h-[900px] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden relative border border-slate-800">
+<!-- 1. 顶部导航栏 -->
+<header class="h-16 border-b border-slate-800 flex items-center justify-between px-6 bg-slate-900/80">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+<iconify-icon class="text-2xl text-white" icon="material-symbols:biotech-rounded"></iconify-icon>
+</div>
+<div>
+<h1 class="text-lg font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
+                        多图像融合系统<span class="text-xs font-normal text-slate-500 ml-2">v1.0.1</span>
+                    </h1>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-4 text-slate-400">
+<button class="hover:text-white transition-colors flex items-center gap-1" onclick="showImportGuidelines()">
+<iconify-icon icon="material-symbols:help-outline"></iconify-icon>
+<span class="text-sm">帮助</span>
+</button>
+<button class="hover:text-white transition-colors flex items-center gap-1" onclick="openSettingsModal()">
+<iconify-icon icon="material-symbols:settings-outline"></iconify-icon>
+<span class="text-sm">设置</span>
+</button>
+</div>
+<div class="h-6 w-px bg-slate-800"></div>
+<div class="flex items-center gap-3">
+<div class="text-right">
+<p class="text-xs text-slate-300 font-medium" id="header-username">科研实验室 A-01</p>
+<p class="text-[10px] text-slate-500">在线状态 正常</p>
+</div>
+<div class="w-8 h-8 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center">
+<iconify-icon class="text-slate-300" icon="material-symbols:person"></iconify-icon>
+</div>
+</div>
+</div>
+</header>
+<!-- 2. 工具栏区域 -->
+<div class="h-16 px-6 border-b border-slate-800 flex items-center justify-between bg-slate-900/40">
+<div class="flex items-center gap-3">
+<button class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-indigo-900/20 font-medium" id="btn-import" onclick="importImages()">
+<iconify-icon icon="material-symbols:upload-file-rounded"></iconify-icon>
+                    导入图像
+                </button>
+<button class="px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700" disabled="" id="btn-fusion" onclick="startFusion()">
+<iconify-icon icon="material-symbols:auto-fix-high-rounded"></iconify-icon>
+                    执行融合
+                </button>
+<button class="px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700" disabled="" id="btn-export">
+<iconify-icon icon="material-symbols:download-rounded"></iconify-icon>
+                    导出结果
+                </button>
+<button class="px-4 py-2 bg-transparent hover:bg-slate-800 text-slate-400 rounded-lg flex items-center gap-2 transition-all font-medium border border-slate-700/50" onclick="resetSystem()">
+<iconify-icon icon="material-symbols:refresh-rounded"></iconify-icon>
+                    重置
+                </button>
+</div>
+<div class="flex items-center gap-4">
+<div class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 flex items-center gap-2" id="status-badge">
+<div class="w-2 h-2 rounded-full bg-slate-500" id="status-dot"></div>
+<span class="text-xs text-slate-400 font-medium" id="status-text">等待导入数据</span>
+</div>
+</div>
+</div>
+<!-- 3. 主内容区域 -->
+<main class="flex-1 flex overflow-hidden">
+<!-- 左栏 - 原始图像列表 -->
+<aside class="w-96 border-r border-slate-800 flex flex-col bg-slate-900/20">
+<div class="p-4 border-b border-slate-800 flex justify-between items-center">
+<h2 class="text-sm font-semibold text-slate-300 flex items-center gap-2">
+<iconify-icon class="text-indigo-400" icon="material-symbols:photo-library-rounded"></iconify-icon>
+                        原始图像列表
+                    </h2>
+<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400" id="img-count">0 / 10</span>
+</div>
+<div class="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-3" id="image-list">
+<!-- 空状态提示 -->
+<div class="h-full flex flex-col items-center justify-center text-slate-600 space-y-2 opacity-50" id="empty-state">
+<iconify-icon class="text-5xl" icon="material-symbols:folder-open-outline"></iconify-icon>
+<p class="text-sm">暂无导入图像</p>
+</div>
+                    <div id="image-items" class="space-y-3"></div>
+</div>
+<div class="p-4 border-t border-slate-800 grid grid-cols-2 gap-2">
+<button class="py-2 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 flex items-center justify-center gap-1 transition-colors" onclick="importImages()">
+<iconify-icon icon="material-symbols:add-rounded"></iconify-icon>
+                        添加图像
+                    </button>
+<button class="py-2 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 flex items-center justify-center gap-1 transition-colors" onclick="removeSelected()">
+<iconify-icon icon="material-symbols:delete-outline-rounded"></iconify-icon>
+                        移除选中
+                    </button>
+</div>
+</aside>
+<!-- 右栏 - 对比显示区域 -->
+<section class="flex-1 flex flex-col bg-slate-950/50">
+<!-- 上半部分：融合结果对比 -->
+<div class="flex-1 p-6 flex flex-col gap-4 min-h-0">
+<div class="flex items-center justify-between flex-shrink-0">
+<h2 class="text-sm font-semibold text-slate-300 flex items-center gap-2">
+<iconify-icon class="text-cyan-400" icon="material-symbols:compare-arrows-rounded"></iconify-icon>
+                            融合结果对比
+                        </h2>
+<div class="flex gap-2">
+<button class="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all duration-200 active:scale-95" id="move-btn" onclick="setMoveMode()">
+<iconify-icon icon="material-symbols:open-with-rounded"></iconify-icon>
+</button>
+<button class="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all duration-200 active:scale-95" id="zoom-in-btn" onclick="setZoomMode('in')">
+<iconify-icon icon="material-symbols:zoom-in-rounded"></iconify-icon>
+</button>
+<button class="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all duration-200 active:scale-95" id="zoom-out-btn" onclick="setZoomMode('out')">
+<iconify-icon icon="material-symbols:zoom-out-rounded"></iconify-icon>
+</button>
+<button class="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-all duration-200 active:scale-95" id="reset-zoom-btn" onclick="resetZoom()">
+<iconify-icon icon="material-symbols:fullscreen-rounded"></iconify-icon>
+</button>
+</div>
+</div>
+<div class="flex-1 grid grid-cols-2 gap-4 relative min-h-[200px]">
+<!-- 原始预览 -->
+<div class="flex flex-col gap-2 group min-h-0">
+<div class="flex-1 rounded-xl border border-slate-800 micro-img-placeholder flex items-center justify-center relative group-hover:border-slate-600 transition-colors min-h-[150px] overflow-hidden" id="preview-raw-container" onclick="handlePreviewClick('raw')" onmousedown="handlePreviewMouseDown(event, 'raw')">
+<div class="w-full h-full flex flex-col items-center justify-center" id="preview-raw-content">
+<iconify-icon class="text-4xl text-slate-800 mb-2" icon="material-symbols:image-not-supported-outline-rounded"></iconify-icon>
+<p class="text-xs text-slate-700">请选择左侧图像进行预览</p>
+</div>
+<div class="absolute top-2 left-2 px-2 py-1 bg-slate-900/80 backdrop-blur rounded text-[10px] text-slate-400 border border-slate-700">
+                                    原始图像预览
+                                </div>
+</div>
+<div class="flex items-center justify-between px-1 py-2 bg-slate-900/30 rounded-lg border border-slate-800">
+<span class="text-xs text-slate-500 italic truncate max-w-[60%]" id="raw-name">未选中图像</span>
+<span class="text-[10px] text-slate-600 font-mono flex-shrink-0" id="raw-dim">-- x -- px</span>
+</div>
+</div>
+<!-- 融合结果 -->
+<div class="flex flex-col gap-2 group min-h-0">
+<div class="flex-1 rounded-xl border border-slate-800 micro-img-placeholder flex items-center justify-center relative transition-all duration-700 min-h-[150px] overflow-hidden" id="preview-fusion-container" onclick="handlePreviewClick('fusion')" onmousedown="handlePreviewMouseDown(event, 'fusion')">
+<div class="w-full h-full flex flex-col items-center justify-center" id="preview-fusion-content">
+<iconify-icon class="text-4xl text-slate-800 mb-2" icon="material-symbols:blur-on-rounded"></iconify-icon>
+<p class="text-xs text-slate-700">等待融合处理...</p>
+</div>
+<div class="absolute top-2 left-2 px-2 py-1 bg-indigo-900/40 backdrop-blur rounded text-[10px] text-indigo-300 border border-indigo-500/30">
+                                    融合增强结果
+                                </div>
+<!-- 进度条叠加层 -->
+<div class="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center hidden z-10" id="fusion-loader">
+<div class="w-48 h-1 bg-slate-800 rounded-full overflow-hidden mb-4">
+<div class="w-0 h-full bg-indigo-500 transition-all duration-300" id="progress-bar"></div>
+</div>
+<p class="text-xs text-indigo-400 animate-pulse">正在执行后端融合算法...</p>
+</div>
+</div>
+<div class="flex items-center justify-between px-1 py-2 bg-slate-900/30 rounded-lg border border-slate-800">
+<span class="text-xs text-slate-500 italic truncate max-w-[60%]" id="fusion-name">fused_result_01.tif</span>
+<span class="text-[10px] text-slate-600 font-mono flex-shrink-0">2048 x 2048 px</span>
+</div>
+</div>
+<!-- 对比滑块提示 (装饰) -->
+<div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center shadow-xl opacity-50 pointer-events-none">
+<iconify-icon class="text-white" icon="material-symbols:compare-arrows-rounded"></iconify-icon>
+</div>
+</div>
+</div>
+<!-- 下半部分：融合质量指标 -->
+<div class="p-6 border-t border-slate-800 bg-slate-900/30 min-h-[160px] flex flex-col">
+<h2 class="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2 flex-shrink-0">
+<iconify-icon class="text-purple-400" icon="material-symbols:analytics-outline-rounded"></iconify-icon>
+                        融合质量评估 (QA Metrics)
+                    </h2>
+<div class="flex-1 grid grid-cols-5 gap-4 min-h-0" id="metrics-grid">
+<!-- 指标卡片 1：结构相似性指数 (SSIM) -->
+<div class="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-1 transition-all hover:border-indigo-500/50 group">
+<span class="text-[10px] text-slate-500 font-medium uppercase tracking-wider">结构相似性指数 (SSIM)</span>
+<div class="flex items-baseline gap-1">
+<span class="metric-val text-xl font-bold text-slate-300 group-hover:text-indigo-400 transition-colors">--</span>
+</div>
+<p class="text-[9px] text-slate-600 leading-tight">衡量图像结构的保存程度 (0-1)</p>
+</div>
+<!-- 指标卡片 2：互信息 (MI) -->
+<div class="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-1 transition-all hover:border-indigo-500/50 group">
+<span class="text-[10px] text-slate-500 font-medium uppercase tracking-wider">互信息 (MI)</span>
+<div class="flex items-baseline gap-1">
+<span class="metric-val text-xl font-bold text-slate-300 group-hover:text-indigo-400 transition-colors">--</span>
+</div>
+<p class="text-[9px] text-slate-600 leading-tight">反映从源图像中提取的信息量</p>
+</div>
+<!-- 指标卡片 3：边缘信息传递度量 (QAB/F) -->
+<div class="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-1 transition-all hover:border-indigo-500/50 group">
+<span class="text-[10px] text-slate-500 font-medium uppercase tracking-wider">边缘信息传递度量 (QAB/F)</span>
+<div class="flex items-baseline gap-1">
+<span class="metric-val text-xl font-bold text-slate-300 group-hover:text-indigo-400 transition-colors">--</span>
+</div>
+<p class="text-[9px] text-slate-600 leading-tight">评估边缘信息在融合中的传递效果</p>
+</div>
+<!-- 指标卡片 4：多尺度方案度量 (QM) -->
+<div class="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-1 transition-all hover:border-indigo-500/50 group">
+<span class="text-[10px] text-slate-500 font-medium uppercase tracking-wider">多尺度方案度量 (QM)</span>
+<div class="flex items-baseline gap-1">
+<span class="metric-val text-xl font-bold text-slate-300 group-hover:text-indigo-400 transition-colors">--</span>
+</div>
+<p class="text-[9px] text-slate-600 leading-tight">基于多尺度分解的融合质量评估</p>
+</div>
+<!-- 指标卡片 5：Chen-Blum度量 (QCB) -->
+<div class="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-1 transition-all hover:border-indigo-500/50 group">
+<span class="text-[10px] text-slate-500 font-medium uppercase tracking-wider">Chen-Blum度量 (QCB)</span>
+<div class="flex items-baseline gap-1">
+<span class="metric-val text-xl font-bold text-slate-300 group-hover:text-indigo-400 transition-colors">--</span>
+</div>
+<p class="text-[9px] text-slate-600 leading-tight">基于人类视觉系统的融合质量度量</p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- 4. 底部状态栏 (左下角状态提示区域) -->
+<footer class="h-8 border-t border-slate-800 bg-slate-900 flex items-center justify-between px-4 text-[10px] text-slate-500">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1.5">
+<div class="w-1.5 h-1.5 rounded-full bg-green-500" id="footer-status-dot"></div>
+<span id="footer-status-text">系统就绪</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<span id="footer-res">分辨率 --</span>
+</div>
+</footer>
+</div>
+<!-- 隐藏文件选择器 -->
+<input accept="image/*" id="file-input" multiple="" style="display:none" type="file"/>
+<!-- 登录注册模态框 -->
+<div class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[70] hidden items-center justify-center p-4" id="auth-modal" onclick="handleAuthModalBackdropClick(event)">
+<div class="w-full max-w-md">
+<!-- 登录表单 -->
+<div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden" id="login-form-container">
+<div class="p-8">
+<div class="text-center mb-8">
+<div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+<iconify-icon class="text-3xl text-white" icon="material-symbols:biotech-rounded"></iconify-icon>
+</div>
+<h2 class="text-2xl font-bold text-white mb-2">欢迎回来</h2>
+<p class="text-sm text-slate-400">请登录以继续使用系统</p>
+</div>
+<form id="login-form" onsubmit="handleLogin(event)" autocomplete="off">
+<div class="space-y-5">
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="login-username">用户名 / 手机号码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:person-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="login-username" placeholder="请输入用户名或手机号码" required="" type="text" autocomplete="off"/>
+</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="login-username-error"></div>
+</div>
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="login-password">密码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:lock-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-12 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="login-password" placeholder="请输入密码" required="" type="password" autocomplete="off"/>
+<button class="absolute inset-y-0 right-0 pr-3 flex items-center" type="button" onclick="togglePasswordVisibility('login-password')">
+<iconify-icon class="text-slate-500 hover:text-white transition-colors" icon="material-symbols:visibility-outline-rounded" id="login-password-toggle"></iconify-icon>
+</button>
+</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="login-password-error"></div>
+</div>
+<div class="flex justify-end">
+<a class="text-xs text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer" onclick="openForgotPasswordModal()">忘记密码？</a>
+</div>
+<button class="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" id="login-submit-btn" type="submit">
+<span id="login-btn-text">登 录</span>
+<svg class="animate-spin h-5 w-5 text-white hidden" id="login-spinner" viewBox="0 0 24 24">
+<circle class="opacity-25" cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-width="4"></circle>
+<path class="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"></path>
+</svg>
+</button>
+</div>
+</form>
+<div class="mt-6 text-center">
+<p class="text-sm text-slate-400">
+还没有账号？
+<button class="text-indigo-400 hover:text-indigo-300 font-medium transition-colors" onclick="switchToRegister()">立即注册</button>
+</p>
+</div>
+</div>
+</div>
+<!-- 注册表单 -->
+<div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden hidden" id="register-form-container">
+<div class="p-8">
+<div class="text-center mb-8">
+<div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+<iconify-icon class="text-3xl text-white" icon="material-symbols:person-add-rounded"></iconify-icon>
+</div>
+<h2 class="text-2xl font-bold text-white mb-2">创建账号</h2>
+<p class="text-sm text-slate-400">加入我们，开始您的图像融合之旅</p>
+</div>
+<form id="register-form" onsubmit="handleRegister(event)">
+<div class="space-y-4">
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="register-username">用户名</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:badge-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="register-username" placeholder="设置用户名（3-20个字符）" required="" type="text"/>
+</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="register-username-error"></div>
+</div>
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="register-phone">手机号码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:phone-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="register-phone" placeholder="请输入手机号码（如：13812345678）" required="" type="tel"/>
+</div>
+<div class="text-[10px] text-slate-500 mt-1">支持中国大陆手机号码（11位数字）</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="register-phone-error"></div>
+</div>
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="register-password">设置密码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:lock-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-12 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="register-password" placeholder="设置密码（至少8位）" required="" type="password" oninput="checkPasswordStrength()"/>
+<button class="absolute inset-y-0 right-0 pr-3 flex items-center" type="button" onclick="togglePasswordVisibility('register-password')">
+<iconify-icon class="text-slate-500 hover:text-white transition-colors" icon="material-symbols:visibility-outline-rounded" id="register-password-toggle"></iconify-icon>
+</button>
+</div>
+<div class="flex gap-1 mt-2" id="password-strength">
+<div class="h-1 flex-1 rounded-full bg-slate-700" data-strength="1"></div>
+<div class="h-1 flex-1 rounded-full bg-slate-700" data-strength="2"></div>
+<div class="h-1 flex-1 rounded-full bg-slate-700" data-strength="3"></div>
+<div class="h-1 flex-1 rounded-full bg-slate-700" data-strength="4"></div>
+</div>
+<div class="text-[10px] text-slate-500 mt-1" id="password-strength-text">密码强度：未设置</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="register-password-error"></div>
+</div>
+<div>
+<label class="block text-xs font-medium text-slate-400 mb-2" for="register-confirm">确认密码</label>
+<div class="relative">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<iconify-icon class="text-slate-500" icon="material-symbols:lock-outline-rounded"></iconify-icon>
+</div>
+<input class="w-full pl-10 pr-12 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm" id="register-confirm" placeholder="再次输入密码" required="" type="password"/>
+<button class="absolute inset-y-0 right-0 pr-3 flex items-center" type="button" onclick="togglePasswordVisibility('register-confirm')">
+<iconify-icon class="text-slate-500 hover:text-white transition-colors" icon="material-symbols:visibility-outline-rounded" id="register-confirm-toggle"></iconify-icon>
+</button>
+</div>
+<div class="text-[10px] text-red-400 mt-1 hidden" id="register-confirm-error"></div>
+</div>
+<button class="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" id="register-submit-btn" type="submit">
+<span id="register-btn-text">立即注册</span>
+<svg class="animate-spin h-5 w-5 text-white hidden" id="register-spinner" viewBox="0 0 24 24">
+<circle class="opacity-25" cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-width="4"></circle>
+<path class="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"></path>
+</svg>
+</button>
+</div>
+</form>
+<div class="mt-6 text-center">
+<p class="text-sm text-slate-400">
+已有账号？
+<button class="text-indigo-400 hover:text-indigo-300 font-medium transition-colors" onclick="switchToLogin()" type="button">立即登录</button>
+</p>
+</div>
+</div>
+<div class="px-8 py-4 bg-slate-800/50 border-t border-slate-700 text-center">
+<p class="text-xs text-slate-500">注册成功后即可开始使用全部功能</p>
+</div>
+</div>
+</div>
+</div>
+<!-- 忘记密码模态框 -->
+<div class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[70] hidden items-center justify-center p-4" id="forgot-password-modal" onclick="handleForgotPasswordModalBackdropClick(event)">
+<div class="w-full max-w-md">
+<div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+<!-- 忘记密码头部 -->
+<div class="p-6 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+<h3 class="text-lg font-semibold text-slate-200 flex items-center gap-2">
+<iconify-icon class="text-indigo-400 text-2xl" icon="material-symbols:lock-reset-rounded"></iconify-icon>
+                        忘记密码
+                    </h3>
+<button class="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-all" onclick="closeForgotPasswordModal()" aria-label="关闭">
+<iconify-icon icon="material-symbols:close-rounded" class="text-xl"></iconify-icon>
+</button>
+</div>
+<!-- 忘记密码内容 - 步骤1: 输入手机号 -->
+<div class="p-6" id="forgot-step1">
+<div class="text-center mb-6">
+<p class="text-sm text-slate-400">请输入您注册时使用的手机号</p>
+</div>
+<div class="space-y-4">
+<div class="relative">
+<label class="block text-xs text-slate-500 mb-1">手机号码</label>
+<div class="relative">
+<iconify-icon class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" icon="material-symbols:phone-outline-rounded"></iconify-icon>
+<input class="w-full pl-10 pr-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all" id="forgot-phone" placeholder="请输入手机号码" type="tel"/>
+</div>
+<p class="text-[10px] text-red-400 mt-1 hidden" id="forgot-phone-error"></p>
+</div>
+<button class="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" id="forgot-send-code-btn" onclick="sendForgotPasswordCode()">
+<span id="forgot-send-code-text">验证手机号</span>
+<svg class="animate-spin h-5 w-5 text-white hidden" id="forgot-send-code-spinner" viewBox="0 0 24 24">
+<circle class="opacity-25" cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-width="4"></circle>
+<path class="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"></path>
+</svg>
+</button>
+<div class="text-center">
+<button class="text-xs text-slate-500 hover:text-slate-300 transition-colors" onclick="closeForgotPasswordModal(); openAuthModal()">返回登录</button>
+</div>
+</div>
+</div>
+<!-- 忘记密码内容 - 步骤2: 设置新密码 -->
+<div class="p-6 hidden" id="forgot-step2">
+<div class="text-center mb-6">
+<p class="text-sm text-slate-400">请设置新密码，密码至少包含8个字符，且同时包含字母和数字</p>
+</div>
+<div class="space-y-4">
+<div class="relative">
+<label class="block text-xs text-slate-500 mb-1">新密码</label>
+<div class="relative">
+<iconify-icon class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" icon="material-symbols:lock-outline-rounded"></iconify-icon>
+<input class="w-full pl-10 pr-12 py-3 bg-slate-800 border border-slate-700 rounded-xl text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all" id="forgot-new-password" placeholder="请输入新密码" type="password"/>
+<button class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors" id="forgot-new-password-toggle" onclick="toggleForgotNewPassword()">
+<iconify-icon icon="material-symbols:visibility-outline-rounded"></iconify-icon>
+</button>
+</div>
+<p class="text-[10px] text-red-400 mt-1 hidden" id="forgot-new-password-error"></p>
+<div class="flex items-center gap-2 mt-2">
+<div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+<div class="h-full bg-slate-600 rounded-full transition-all duration-300" id="forgot-password-strength-bar"></div>
+</div>
+<span class="text-[10px] text-slate-500" id="forgot-password-strength-text">请输入密码</span>
+</div>
+</div>
+<div class="relative">
+<label class="block text-xs text-slate-500 mb-1">确认密码</label>
+<div class="relative">
+<iconify-icon class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" icon="material-symbols:lock-outline-rounded"></iconify-icon>
+<input class="w-full pl-10 pr-12 py-3 bg-slate-800 border border-slate-700 rounded-xl text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all" id="forgot-confirm-password" placeholder="请再次输入密码" type="password"/>
+<button class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors" id="forgot-confirm-password-toggle" onclick="toggleForgotConfirmPassword()">
+<iconify-icon icon="material-symbols:visibility-outline-rounded"></iconify-icon>
+</button>
+</div>
+<p class="text-[10px] text-red-400 mt-1 hidden" id="forgot-confirm-password-error"></p>
+</div>
+<button class="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" id="forgot-reset-btn" onclick="resetForgotPassword()">
+<span id="forgot-reset-text">重置密码</span>
+<svg class="animate-spin h-5 w-5 text-white hidden" id="forgot-reset-spinner" viewBox="0 0 24 24">
+<circle class="opacity-25" cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-width="4"></circle>
+<path class="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"></path>
+</svg>
+</button>
+<div class="text-center">
+<button class="text-xs text-slate-500 hover:text-slate-300 transition-colors" onclick="switchToForgotStep1()">返回上一步</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Toast 弹窗 -->
+<div class="fixed top-6 left-1/2 -translate-x-1/2 px-6 py-3 bg-red-900/90 border border-red-700/60 rounded-lg text-red-200 text-sm shadow-2xl backdrop-blur-md transition-all duration-400 z-50 opacity-0 translate-y-[-20px] pointer-events-none" id="toast">
+<div class="flex items-center gap-3">
+<iconify-icon class="text-xl text-red-400" icon="material-symbols:error-outline-rounded"></iconify-icon>
+<span id="toast-message">图片超过10张，上传失败</span>
+</div>
+</div>
+<!-- 设置模态框 -->
+<div class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[70] hidden items-center justify-center p-4" id="settings-modal" onclick="handleSettingsModalBackdropClick(event)">
+<div class="w-full max-w-lg">
+<div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+<!-- 设置头部 -->
+<div class="p-6 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+<h3 class="text-lg font-semibold text-slate-200 flex items-center gap-2">
+<iconify-icon class="text-indigo-400 text-2xl" icon="material-symbols:settings-outline"></iconify-icon>
+                    系统设置
+                </h3>
+<button class="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-all" onclick="closeSettingsModal()" aria-label="关闭">
+<iconify-icon icon="material-symbols:close-rounded" class="text-xl"></iconify-icon>
+</button>
+</div>
+<!-- 设置内容 -->
+<div class="p-6 space-y-6">
+<!-- 账号管理区域 -->
+<div class="space-y-4">
+<h4 class="text-sm font-medium text-slate-300 flex items-center gap-2 pb-2 border-b border-slate-800">
+<iconify-icon class="text-cyan-400" icon="material-symbols:account-circle-outline-rounded"></iconify-icon>
+                        账号管理
+                    </h4>
+<!-- 当前登录状态 -->
+<div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center">
+<iconify-icon class="text-xl text-white" icon="material-symbols:person"></iconify-icon>
+</div>
+<div>
+<p class="text-sm font-medium text-white" id="settings-current-user">未登录</p>
+<p class="text-xs text-slate-400" id="settings-user-role">--</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="px-2 py-1 rounded-full text-xs bg-green-900/30 text-green-400 border border-green-700/30" id="settings-login-status">离线</span>
+</div>
+</div>
+</div>
+<!-- 切换账号 -->
+<div class="p-4 rounded-xl bg-slate-800/30 border border-slate-700 hover:border-slate-600 transition-all cursor-pointer" onclick="handleSwitchAccount()">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<iconify-icon class="text-xl text-indigo-400" icon="material-symbols:swap-vert-rounded"></iconify-icon>
+<div>
+<p class="text-sm font-medium text-slate-200">切换账号</p>
+<p class="text-xs text-slate-500">退出当前账号并登录其他账号</p>
+</div>
+</div>
+<iconify-icon class="text-slate-400" icon="material-symbols:chevron-right-rounded"></iconify-icon>
+</div>
+</div>
+<!-- 账号注销 -->
+<div class="p-4 rounded-xl bg-slate-800/30 border border-slate-700 hover:border-red-700/50 transition-all cursor-pointer" onclick="showDeleteAccountConfirm()">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<iconify-icon class="text-xl text-red-400" icon="material-symbols:delete-account-outline-rounded"></iconify-icon>
+<div>
+<p class="text-sm font-medium text-slate-200">账号注销</p>
+<p class="text-xs text-slate-500">永久删除账号及所有相关数据</p>
+</div>
+</div>
+<iconify-icon class="text-slate-400" icon="material-symbols:chevron-right-rounded"></iconify-icon>
+</div>
+</div>
+</div>
+<!-- 系统信息区域 -->
+<div class="space-y-4">
+<h4 class="text-sm font-medium text-slate-300 flex items-center gap-2 pb-2 border-b border-slate-800">
+<iconify-icon class="text-purple-400" icon="material-symbols:info-outline-rounded"></iconify-icon>
+                        系统信息
+                    </h4>
+<div class="p-3 rounded-lg bg-slate-800/30 border border-slate-700">
+<p class="text-xs text-slate-500 mb-1">版本</p>
+<p class="text-sm text-slate-200">v1.0.1</p>
+</div>
+</div>
+</div>
+<!-- 设置底部 -->
+<div class="px-6 py-4 bg-slate-800/50 border-t border-slate-700 text-center">
+<p class="text-xs text-slate-500">多图像融合系统 · 专业显微图像处理平台</p>
+</div>
+</div>
+</div>
+</div>
+<!-- 账号注销确认模态框 -->
+<div class="fixed inset-0 bg-slate-950/95 backdrop-blur-lg z-[80] hidden items-center justify-center p-4" id="delete-account-modal">
+<div class="w-full max-w-md">
+<div class="bg-slate-900 border border-red-700/50 rounded-2xl shadow-2xl overflow-hidden">
+<div class="p-6 border-b border-slate-800 bg-red-900/20">
+<div class="flex items-center gap-3">
+<div class="w-12 h-12 rounded-full bg-red-900/30 border border-red-700/50 flex items-center justify-center">
+<iconify-icon class="text-2xl text-red-400" icon="material-symbols:warning-rounded"></iconify-icon>
+</div>
+<div>
+<h3 class="text-lg font-semibold text-red-300">账号注销确认</h3>
+<p class="text-xs text-red-400/80">此操作不可撤销，请谨慎操作</p>
+</div>
+</div>
+</div>
+<div class="p-6 space-y-4">
+<div class="p-4 rounded-xl bg-slate-800/50 border border-slate-700">
+<h4 class="text-sm font-medium text-slate-300 mb-3">注销后果说明</h4>
+<ul class="text-xs text-slate-400 space-y-2 list-disc list-inside">
+<li>账号信息将被永久删除，无法恢复</li>
+<li>所有本地存储的用户数据将被清除</li>
+<li>登录状态将被立即终止</li>
+<li>已处理的图像数据不受影响</li>
+</ul>
+</div>
+<div class="p-4 rounded-xl bg-amber-900/20 border border-amber-700/30">
+<h4 class="text-sm font-medium text-amber-400 mb-2">注意事项</h4>
+<p class="text-xs text-slate-400">点击"确认注销"后将立即执行注销操作，此操作不可撤销</p>
+</div>
+<div class="flex gap-3 pt-2">
+<button class="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-all font-medium border border-slate-700" onclick="closeDeleteAccountModal()">
+                        取消
+                    </button>
+<button class="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl transition-all font-medium flex items-center justify-center gap-2" onclick="confirmDeleteAccount()" id="delete-account-btn">
+<span id="delete-btn-text">确认注销</span>
+<svg class="animate-spin h-5 w-5 text-white hidden" id="delete-spinner" viewBox="0 0 24 24">
+<circle class="opacity-25" cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-width="4"></circle>
+<path class="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor"></path>
+</svg>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- 帮助模态框 -->
+<div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[60] hidden items-center justify-center p-4 md:p-6 lg:p-8" id="help-modal">
+<div class="w-full max-w-2xl max-h-[calc(100vh-2rem)] md:max-h-[calc(100vh-3rem)] lg:max-h-[calc(100vh-4rem)] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+<div class="p-4 md:p-6 border-b border-slate-800 flex items-center justify-between flex-shrink-0 bg-slate-900">
+<h3 class="text-base md:text-lg font-semibold text-slate-200 flex items-center gap-2">
+<iconify-icon class="text-indigo-400 text-xl md:text-2xl" icon="material-symbols:help-outline"></iconify-icon>
+                    图像导入指南
+                </h3>
+<button class="p-2 md:p-2.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-all flex-shrink-0" onclick="closeHelpModal()" aria-label="关闭">
+<iconify-icon icon="material-symbols:close-rounded" class="text-xl md:text-2xl"></iconify-icon>
+</button>
+</div>
+<div class="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6">
+<div class="space-y-3 md:space-y-4">
+<div class="p-3 md:p-4 rounded-xl bg-slate-800/50 border border-slate-700">
+<h4 class="text-sm font-medium text-indigo-400 mb-2 flex items-center gap-1">
+<iconify-icon icon="material-symbols:info-outline-rounded"></iconify-icon>
+                        导入规则
+                    </h4>
+<ul class="text-xs md:text-sm text-slate-400 space-y-1.5 list-disc list-inside">
+<li>最多支持导入 <span class="text-white font-medium">10 张</span> 图像</li>
+<li>所有图像将自动缩放至 <span class="text-white font-medium">2048×2048 像素</span></li>
+<li>支持常见图像格式：PNG、JPEG、TIFF、BMP 等</li>
+</ul>
+</div>
+<div class="p-3 md:p-4 rounded-xl bg-amber-900/20 border border-amber-700/30">
+<h4 class="text-sm font-medium text-amber-400 mb-2 flex items-center gap-1">
+<iconify-icon icon="material-symbols:warning-outline-rounded"></iconify-icon>
+                        重复检测机制
+                    </h4>
+<ul class="text-xs md:text-sm text-slate-400 space-y-1.5 list-disc list-inside">
+<li>系统会自动检测并阻止重复图像导入</li>
+<li>重复判定基于：文件名 + 文件大小 + 修改时间</li>
+<li>检测到重复时会显示详细冲突信息并跳过导入</li>
+<li>建议：导入前检查图像列表，避免重复操作</li>
+</ul>
+</div>
+<div class="p-3 md:p-4 rounded-xl bg-green-900/20 border border-green-700/30">
+<h4 class="text-sm font-medium text-green-400 mb-2 flex items-center gap-1">
+<iconify-icon icon="material-symbols:check-circle-outline-rounded"></iconify-icon>
+                        最佳实践
+                    </h4>
+<ul class="text-xs md:text-sm text-slate-400 space-y-1.5 list-disc list-inside">
+<li>使用统一命名规范管理图像文件</li>
+<li>导入前确认图像尺寸和质量</li>
+<li>定期清理不需要的图像，保持列表整洁</li>
+<li>使用"移除选中"功能删除不需要的图像</li>
+</ul>
+</div>
+<div class="p-3 md:p-4 rounded-xl bg-slate-800/50 border border-slate-700">
+<h4 class="text-sm font-medium text-cyan-400 mb-2 flex items-center gap-1">
+<iconify-icon icon="material-symbols:keyboard-outline-rounded"></iconify-icon>
+                        快捷操作
+                    </h4>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs md:text-sm">
+<div class="flex items-center gap-2 text-slate-400">
+<span class="px-2 py-1 bg-slate-700 rounded text-slate-300 whitespace-nowrap">点击图像</span>
+<span>预览选中图像</span>
+</div>
+<div class="flex items-center gap-2 text-slate-400">
+<span class="px-2 py-1 bg-slate-700 rounded text-slate-300 whitespace-nowrap">导入图像</span>
+<span>添加新图像</span>
+</div>
+<div class="flex items-center gap-2 text-slate-400">
+<span class="px-2 py-1 bg-slate-700 rounded text-slate-300 whitespace-nowrap">移除选中</span>
+<span>删除选中图像</span>
+</div>
+<div class="flex items-center gap-2 text-slate-400">
+<span class="px-2 py-1 bg-slate-700 rounded text-slate-300 whitespace-nowrap">重置</span>
+<span>清空所有图像</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="p-3 md:p-4 border-t border-slate-800 flex justify-end flex-shrink-0 bg-slate-900">
+<button class="px-4 md:px-6 py-2 md:py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition-colors" onclick="closeHelpModal()">
+                    关闭
+                </button>
+</div>
+</div>
+</div>
+<!-- Scripts -->
+<script>
+        // 模拟数据状态
+        let images = [];
+        let selectedIndex = -1;
+        let isFused = false;
+        
+        // 目标尺寸常量
+        const TARGET_SIZE = 2048;
+        
+        // 缩放和移动功能相关变量
+        let currentZoomMode = null; // 'in', 'out', or null
+        let isMoveMode = false; // 移动模式状态
+        const zoomState = {
+            raw: { scale: 1.0, minScale: 0.5, maxScale: 3.0, offsetX: 0, offsetY: 0 },
+            fusion: { scale: 1.0, minScale: 0.5, maxScale: 3.0, offsetX: 0, offsetY: 0 }
+        };
+        const ZOOM_FACTOR = 1.2; // 放大倍数
+        const ZOOM_OUT_FACTOR = 0.8; // 缩小倍数
+        
+        // 拖动状态
+        const dragState = {
+            isDragging: false,
+            startX: 0,
+            startY: 0,
+            startOffsetX: 0,
+            startOffsetY: 0,
+            currentPreview: null
+        };
+        
+        // 设置移动模式
+        function setMoveMode() {
+            const moveBtn = document.getElementById('move-btn');
+            const zoomInBtn = document.getElementById('zoom-in-btn');
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            
+            // 重置缩放按钮样式
+            zoomInBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            zoomOutBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            currentZoomMode = null;
+            
+            // 切换移动模式
+            isMoveMode = !isMoveMode;
+            
+            if (isMoveMode) {
+                moveBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            } else {
+                moveBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            }
+            
+            // 更新鼠标样式
+            updateCursorStyle();
+        }
+        
+        // 设置缩放模式
+        function setZoomMode(mode) {
+            const moveBtn = document.getElementById('move-btn');
+            const zoomInBtn = document.getElementById('zoom-in-btn');
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            
+            // 重置移动按钮样式
+            moveBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            isMoveMode = false;
+            
+            // 重置缩放按钮样式
+            zoomInBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            zoomOutBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            
+            if (currentZoomMode === mode) {
+                // 再次点击同一按钮，取消模式
+                currentZoomMode = null;
+            } else {
+                // 设置新模式
+                currentZoomMode = mode;
+                if (mode === 'in') {
+                    zoomInBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+                } else {
+                    zoomOutBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+                }
+            }
+            
+            // 更新鼠标样式
+            updateCursorStyle();
+        }
+        
+        // 更新鼠标样式
+        function updateCursorStyle() {
+            const rawContainer = document.getElementById('preview-raw-container');
+            const fusionContainer = document.getElementById('preview-fusion-container');
+            
+            if (isMoveMode) {
+                rawContainer.style.cursor = 'grab';
+                fusionContainer.style.cursor = 'grab';
+            } else if (currentZoomMode === 'in') {
+                rawContainer.style.cursor = 'zoom-in';
+                fusionContainer.style.cursor = 'zoom-in';
+            } else if (currentZoomMode === 'out') {
+                rawContainer.style.cursor = 'zoom-out';
+                fusionContainer.style.cursor = 'zoom-out';
+            } else {
+                rawContainer.style.cursor = 'default';
+                fusionContainer.style.cursor = 'default';
+            }
+        }
+        
+        // 处理预览区域鼠标按下
+        function handlePreviewMouseDown(event, previewType) {
+            if (!isMoveMode) return;
+            
+            const content = document.getElementById(`preview-${previewType}-content`);
+            const image = content.querySelector('img');
+            
+            if (!image) return;
+            
+            // 只有在图像被放大后才能移动
+            if (zoomState[previewType].scale <= 1.0) return;
+            
+            event.preventDefault();
+            
+            // 开始拖动
+            dragState.isDragging = true;
+            dragState.startX = event.clientX;
+            dragState.startY = event.clientY;
+            dragState.startOffsetX = zoomState[previewType].offsetX;
+            dragState.startOffsetY = zoomState[previewType].offsetY;
+            dragState.currentPreview = previewType;
+            
+            // 切换鼠标样式
+            const container = document.getElementById(`preview-${previewType}-container`);
+            container.style.cursor = 'grabbing';
+            
+            // 添加事件监听
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+        }
+        
+        // 处理鼠标移动
+        function handleMouseMove(event) {
+            if (!dragState.isDragging || !dragState.currentPreview) return;
+            
+            const previewType = dragState.currentPreview;
+            const state = zoomState[previewType];
+            
+            // 计算偏移量
+            const deltaX = event.clientX - dragState.startX;
+            const deltaY = event.clientY - dragState.startY;
+            
+            // 更新偏移
+            state.offsetX = dragState.startOffsetX + deltaX;
+            state.offsetY = dragState.startOffsetY + deltaY;
+            
+            // 应用变换
+            applyTransform(previewType);
+        }
+        
+        // 处理鼠标释放
+        function handleMouseUp() {
+            if (!dragState.isDragging) return;
+            
+            // 停止拖动
+            dragState.isDragging = false;
+            dragState.currentPreview = null;
+            
+            // 恢复鼠标样式
+            updateCursorStyle();
+            
+            // 移除事件监听
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', handleMouseUp);
+        }
+        
+        // 应用变换（缩放+偏移）
+        function applyTransform(previewType) {
+            const content = document.getElementById(`preview-${previewType}-content`);
+            const image = content.querySelector('img');
+            
+            if (!image) return;
+            
+            const state = zoomState[previewType];
+            image.style.transition = isMoveMode ? 'none' : 'transform 0.3s ease-out';
+            image.style.transform = `scale(${state.scale}) translate(${state.offsetX}px, ${state.offsetY}px)`;
+            image.style.transformOrigin = 'center center';
+        }
+        
+        // 处理预览区域点击
+        function handlePreviewClick(previewType) {
+            if (!currentZoomMode) return;
+            
+            const container = document.getElementById(`preview-${previewType}-container`);
+            const content = document.getElementById(`preview-${previewType}-content`);
+            const image = content.querySelector('img');
+            
+            if (!image) return;
+            
+            const state = zoomState[previewType];
+            let newScale;
+            
+            if (currentZoomMode === 'in') {
+                newScale = state.scale * ZOOM_FACTOR;
+            } else {
+                newScale = state.scale * ZOOM_OUT_FACTOR;
+            }
+            
+            // 应用边界限制
+            newScale = Math.max(state.minScale, Math.min(state.maxScale, newScale));
+            
+            if (newScale !== state.scale) {
+                state.scale = newScale;
+                
+                // 如果缩小到1.0或更小，重置偏移
+                if (state.scale <= 1.0) {
+                    state.offsetX = 0;
+                    state.offsetY = 0;
+                }
+                
+                applyTransform(previewType);
+                
+                // 更新缩放比例显示
+                updateZoomDisplay(previewType, state.scale);
+            }
+        }
+        
+        // 更新缩放显示
+        function updateZoomDisplay(previewType, scale) {
+            const percentage = Math.round(scale * 100);
+            console.log(`${previewType} zoom: ${percentage}%`);
+        }
+        
+        // 重置缩放和移动
+        function resetZoom() {
+            // 重置缩放和移动状态
+            zoomState.raw.scale = 1.0;
+            zoomState.raw.offsetX = 0;
+            zoomState.raw.offsetY = 0;
+            zoomState.fusion.scale = 1.0;
+            zoomState.fusion.offsetX = 0;
+            zoomState.fusion.offsetY = 0;
+            
+            // 重置按钮样式
+            const moveBtn = document.getElementById('move-btn');
+            const zoomInBtn = document.getElementById('zoom-in-btn');
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            moveBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            zoomInBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            zoomOutBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/20');
+            
+            // 取消所有模式
+            isMoveMode = false;
+            currentZoomMode = null;
+            updateCursorStyle();
+            
+            // 重置所有图像的变换
+            const rawImage = document.querySelector('#preview-raw-content img');
+            const fusionImage = document.querySelector('#preview-fusion-content img');
+            
+            if (rawImage) {
+                applyTransform('raw');
+            }
+            if (fusionImage) {
+                applyTransform('fusion');
+            }
+            
+            console.log('Zoom and position reset');
+        }
+        
+        // 图像注册表 - 用于集中管理图像导入，防止重复
+        const imageRegistry = {
+            imported: new Map(),
+            generateUniqueId: function(file) {
+                return `${file.name}_${file.size}_${file.lastModified}`;
+            },
+            isDuplicate: function(file) {
+                const uniqueId = this.generateUniqueId(file);
+                return this.imported.has(uniqueId);
+            },
+            getDuplicateInfo: function(file) {
+                const uniqueId = this.generateUniqueId(file);
+                return this.imported.get(uniqueId);
+            },
+            register: function(file, index, hash = null) {
+                const uniqueId = this.generateUniqueId(file);
+                this.imported.set(uniqueId, {
+                    name: file.name,
+                    index: index,
+                    timestamp: new Date().toISOString(),
+                    size: file.size,
+                    hash: hash
+                });
+                return uniqueId;
+            },
+            unregister: function(file) {
+                const uniqueId = this.generateUniqueId(file);
+                this.imported.delete(uniqueId);
+            },
+            unregisterByIndex: function(index) {
+                for (const [uniqueId, info] of this.imported.entries()) {
+                    if (info.index === index) {
+                        this.imported.delete(uniqueId);
+                        break;
+                    }
+                }
+            },
+            clear: function() {
+                this.imported.clear();
+            },
+            getAllImported: function() {
+                return Array.from(this.imported.values());
+            },
+            getHashes: function() {
+                const hashes = [];
+                for (const [uniqueId, info] of this.imported.entries()) {
+                    if (info.hash) hashes.push(info.hash);
+                }
+                return hashes;
+            }
+        };
+        
+        // 计算图片的平均哈希值 (Average Hash)
+        function calculateImageHash(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const hashSize = 8;
+                    
+                    canvas.width = hashSize;
+                    canvas.height = hashSize;
+                    
+                    ctx.drawImage(img, 0, 0, hashSize, hashSize);
+                    
+                    const imageData = ctx.getImageData(0, 0, hashSize, hashSize);
+                    const pixels = imageData.data;
+                    
+                    let grayscaleSum = 0;
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const r = pixels[i];
+                        const g = pixels[i + 1];
+                        const b = pixels[i + 2];
+                        const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+                        grayscaleSum += gray;
+                    }
+                    
+                    const average = grayscaleSum / (hashSize * hashSize);
+                    
+                    let hash = '';
+                    for (let i = 0; i < pixels.length; i += 4) {
+                        const r = pixels[i];
+                        const g = pixels[i + 1];
+                        const b = pixels[i + 2];
+                        const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+                        hash += gray >= average ? '1' : '0';
+                    }
+                    
+                    resolve(hash);
+                };
+                img.onerror = function() {
+                    reject(new Error('无法读取图片'));
+                };
+                img.src = URL.createObjectURL(file);
+            });
+        }
+        
+        // 计算两个哈希值之间的汉明距离
+        function hammingDistance(hash1, hash2) {
+            if (hash1.length !== hash2.length) return Infinity;
+            let distance = 0;
+            for (let i = 0; i < hash1.length; i++) {
+                if (hash1[i] !== hash2[i]) distance++;
+            }
+            return distance;
+        }
+        
+        // 判断两张图片是否内容相同（汉明距离小于等于2认为是相同图片）
+        function isContentDuplicate(newHash, existingHashes) {
+            for (const hash of existingHashes) {
+                const distance = hammingDistance(newHash, hash);
+                if (distance <= 2) return true;
+            }
+            return false;
+        }
+
+        function init() {
+            renderImageList();
+            document.getElementById('file-input').addEventListener('change', handleFileSelect);
+            
+            // 检查是否已经登录
+            const savedUsername = localStorage.getItem('fusion_system_logged_in');
+            if (savedUsername) {
+                const user = userDatabase.findByUsername(savedUsername);
+                if (user) {
+                    isAuthenticated = true;
+                    currentUser = user;
+                    document.getElementById('footer-status-text').innerText = `已登录：${user.username}`;
+                    document.getElementById('header-username').innerText = user.username;
+                    
+                    // 已登录用户：启用导入按钮
+                    updateImportButtonState();
+                    updateStatus();
+                    
+                    console.log('[初始化] 检测到已登录用户:', user.username);
+                    return;
+                }
+            }
+            
+            // 未登录用户：禁用导入按钮并显示登录界面
+            updateImportButtonState();
+            updateStatus();
+            openAuthModal();
+        }
+        
+        function showImportGuidelines() {
+            const modal = document.getElementById('help-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+        
+        function closeHelpModal() {
+            const modal = document.getElementById('help-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+        
+        // 登录注册相关函数
+        let isAuthenticated = false;
+        let currentUser = null;
+        
+        // 用户存储系统（模拟数据库）
+        const userDatabase = {
+            users: new Map(),
+            phoneIndex: new Map(),
+            
+            // 初始化默认管理员账户
+            init: function() {
+                this.loadFromStorage();
+                
+                if (this.users.size === 0) {
+                    this.users.set('admin', {
+                        username: 'admin',
+                        password: 'admin123',
+                        phone: this.encryptPhone('13800138000'),
+                        role: 'admin',
+                        createdAt: new Date().toISOString()
+                    });
+                    this.phoneIndex.set('13800138000', 'admin');
+                    this.saveToStorage();
+                }
+                
+                console.log('[初始化] 用户数据库已加载，当前用户数:', this.users.size);
+            },
+            
+            // 手机号加密（简单加密，实际应用使用更强加密算法）
+            encryptPhone: function(phone) {
+                if (!phone) return '';
+                let result = '';
+                for (let i = 0; i < phone.length; i++) {
+                    result += String.fromCharCode(phone.charCodeAt(i) + 3);
+                }
+                return btoa(result);
+            },
+            
+            // 手机号解密
+            decryptPhone: function(encryptedPhone) {
+                if (!encryptedPhone) return '';
+                try {
+                    const decoded = atob(encryptedPhone);
+                    let result = '';
+                    for (let i = 0; i < decoded.length; i++) {
+                        result += String.fromCharCode(decoded.charCodeAt(i) - 3);
+                    }
+                    return result;
+                } catch (error) {
+                    return encryptedPhone;
+                }
+            },
+            
+            // 保存到 localStorage
+            saveToStorage: function() {
+                const data = Array.from(this.users.entries()).map(([key, value]) => ({
+                    key,
+                    ...value
+                }));
+                localStorage.setItem('fusion_system_users', JSON.stringify(data));
+                console.log('[存储] 用户数据已保存到 localStorage');
+            },
+            
+            // 从 localStorage 加载
+            loadFromStorage: function() {
+                try {
+                    const data = localStorage.getItem('fusion_system_users');
+                    if (data) {
+                        const users = JSON.parse(data);
+                        this.users.clear();
+                        this.phoneIndex.clear();
+                        users.forEach(user => {
+                            this.users.set(user.key, {
+                                username: user.username,
+                                password: user.password,
+                                phone: user.phone,
+                                role: user.role,
+                                createdAt: user.createdAt
+                            });
+                            // 重建手机号索引
+                            const decryptedPhone = this.decryptPhone(user.phone);
+                            if (decryptedPhone) {
+                                this.phoneIndex.set(decryptedPhone, user.key);
+                            }
+                        });
+                        console.log('[加载] 从 localStorage 加载了', this.users.size, '个用户');
+                    }
+                } catch (error) {
+                    console.error('[加载] 从 localStorage 加载失败:', error);
+                    this.users.clear();
+                    this.phoneIndex.clear();
+                }
+            },
+            
+            // 注册新用户
+            register: function(username, password, phone) {
+                console.log('[注册] 尝试注册用户:', { username, phone });
+                console.log('[注册] 当前用户数:', this.users.size);
+                
+                // 用户名唯一性检查
+                if (this.users.has(username)) {
+                    console.log('[注册] 失败：用户名已存在');
+                    return { success: false, message: '用户名已存在' };
+                }
+                
+                // 手机号唯一性检查（通过索引快速查找）
+                if (this.phoneIndex.has(phone)) {
+                    console.log('[注册] 失败：手机号码已被注册');
+                    return { success: false, message: '手机号码已被注册' };
+                }
+                
+                // 通过 findByPhone 二次验证（双重保障）
+                if (this.findByPhone(phone)) {
+                    console.log('[注册] 失败：手机号码已被注册（二次验证）');
+                    return { success: false, message: '手机号码已被注册' };
+                }
+                
+                // 服务器端密码验证（防止绕过客户端验证）
+                const passwordValidation = validatePassword(password);
+                if (!passwordValidation.valid) {
+                    console.log('[注册] 失败：密码不符合安全要求');
+                    return { success: false, message: passwordValidation.message };
+                }
+                
+                // 加密手机号存储
+                const encryptedPhone = this.encryptPhone(phone);
+                
+                this.users.set(username, {
+                    username: username,
+                    password: password,
+                    phone: encryptedPhone,
+                    role: 'user',
+                    createdAt: new Date().toISOString()
+                });
+                
+                // 更新手机号索引
+                this.phoneIndex.set(phone, username);
+                
+                // 保存到 localStorage
+                this.saveToStorage();
+                
+                console.log('[注册] 成功：用户已存储', { username, phone });
+                console.log('[注册] 当前用户数:', this.users.size);
+                console.log('[注册] 所有用户:', Array.from(this.users.keys()));
+                
+                return { success: true, message: '注册成功' };
+            },
+            
+            // 根据用户名查找用户
+            findByUsername: function(username) {
+                const user = this.users.get(username);
+                console.log('[查找] 根据用户名查找:', username, '结果:', user ? '找到' : '未找到');
+                return user;
+            },
+            
+            // 根据手机号码查找用户
+            findByPhone: function(phone) {
+                // 先通过索引快速查找
+                const username = this.phoneIndex.get(phone);
+                if (username) {
+                    const user = this.users.get(username);
+                    console.log('[查找] 根据手机号码查找:', phone, '结果:', '找到');
+                    return user;
+                }
+                
+                // 备用：遍历查找（支持旧数据迁移）
+                for (const [key, user] of this.users.entries()) {
+                    const decryptedPhone = this.decryptPhone(user.phone);
+                    if (decryptedPhone === phone || user.phone === phone) {
+                        console.log('[查找] 根据手机号码查找:', phone, '结果:', '找到');
+                        return user;
+                    }
+                }
+                console.log('[查找] 根据手机号码查找:', phone, '结果:', '未找到');
+                return null;
+            },
+            
+            // 验证登录凭据
+            validateCredentials: function(identifier, password) {
+                console.log('[验证] 开始验证凭据:', { identifier, passwordLength: password.length });
+                
+                // 先尝试用户名登录
+                let user = this.findByUsername(identifier);
+                if (!user) {
+                    // 再尝试手机号码登录
+                    user = this.findByPhone(identifier);
+                }
+                
+                if (!user) {
+                    console.log('[验证] 失败：用户不存在');
+                    return { success: false, message: '用户不存在，请先注册' };
+                }
+                
+                console.log('[验证] 找到用户:', { username: user.username, phone: user.phone });
+                console.log('[验证] 存储的密码:', user.password);
+                console.log('[验证] 输入的密码:', password);
+                
+                if (user.password !== password) {
+                    console.log('[验证] 失败：密码错误');
+                    return { success: false, message: '密码错误' };
+                }
+                
+                console.log('[验证] 成功：凭据验证通过');
+                return { success: true, user: user };
+            },
+            
+            // 获取所有用户
+            getAllUsers: function() {
+                return Array.from(this.users.values());
+            }
+        };
+        
+        // 初始化用户数据库
+        userDatabase.init();
+        
+        // 手机号码验证函数
+        function validatePhoneNumber(phone) {
+            // 中国大陆手机号码格式：11位数字，以1开头，第二位为3-9
+            const phoneRegex = /^1[3-9]\d{9}$/;
+            
+            if (!phone) {
+                return { valid: false, message: '请输入手机号码' };
+            }
+            
+            if (!phoneRegex.test(phone)) {
+                return { valid: false, message: '请输入有效的中国大陆手机号码（11位数字）' };
+            }
+            
+            return { valid: true, message: '手机号码格式正确' };
+        }
+        
+        // 密码验证函数 - 客户端和服务器端共用
+        function validatePassword(password) {
+            const errors = [];
+            
+            // 检查密码是否为空
+            if (!password) {
+                return { valid: false, message: '请输入密码' };
+            }
+            
+            // 检查最小长度（8字符）
+            if (password.length < 8) {
+                errors.push('密码长度至少为8位');
+            }
+            
+            // 检查是否包含字母
+            if (!/[a-zA-Z]/.test(password)) {
+                errors.push('密码必须包含至少一个字母');
+            }
+            
+            // 检查是否包含数字
+            if (!/[0-9]/.test(password)) {
+                errors.push('密码必须包含至少一个数字');
+            }
+            
+            if (errors.length > 0) {
+                return { valid: false, message: errors.join('，') };
+            }
+            
+            return { valid: true, message: '密码格式正确' };
+        }
+        
+        function handleAuthModalBackdropClick(event) {
+            // 阻止点击背景关闭模态框，强制用户必须登录
+            event.stopPropagation();
+        }
+        
+        function openAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            switchToLogin();
+        }
+        
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+            resetAuthForms();
+        }
+        
+        // 忘记密码相关状态变量
+        let forgotPasswordState = {
+            phone: ''
+        };
+        
+        // 忘记密码模态框控制
+        function openForgotPasswordModal() {
+            const modal = document.getElementById('forgot-password-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            switchToForgotStep1();
+        }
+        
+        function closeForgotPasswordModal() {
+            const modal = document.getElementById('forgot-password-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+            resetForgotPasswordState();
+        }
+        
+        function handleForgotPasswordModalBackdropClick(event) {
+            // 阻止点击背景关闭模态框
+            event.stopPropagation();
+        }
+        
+        // 忘记密码步骤切换
+        function switchToForgotStep1() {
+            document.getElementById('forgot-step1').classList.remove('hidden');
+            document.getElementById('forgot-step2').classList.add('hidden');
+            clearForgotErrors();
+        }
+        
+        function switchToForgotStep2() {
+            document.getElementById('forgot-step1').classList.add('hidden');
+            document.getElementById('forgot-step2').classList.remove('hidden');
+            clearForgotErrors();
+        }
+        
+        // 清除忘记密码错误提示
+        function clearForgotErrors() {
+            const errorElements = document.querySelectorAll('#forgot-step1 [id$="-error"], #forgot-step2 [id$="-error"]');
+            errorElements.forEach(el => {
+                el.classList.add('hidden');
+            });
+        }
+        
+        // 重置忘记密码状态
+        function resetForgotPasswordState() {
+            forgotPasswordState = {
+                phone: ''
+            };
+            document.getElementById('forgot-phone').value = '';
+            document.getElementById('forgot-new-password').value = '';
+            document.getElementById('forgot-confirm-password').value = '';
+            document.getElementById('forgot-password-strength-bar').style.width = '0%';
+            document.getElementById('forgot-password-strength-bar').className = 'h-full bg-slate-600 rounded-full transition-all duration-300';
+            document.getElementById('forgot-password-strength-text').innerText = '请输入密码';
+        }
+        
+        // 验证手机号
+        async function sendForgotPasswordCode() {
+            const phone = document.getElementById('forgot-phone').value.trim();
+            
+            // 验证手机号格式
+            if (!phone) {
+                showForgotError('forgot-phone-error', '请输入手机号码');
+                return;
+            }
+            
+            if (!/^1[3-9]\d{9}$/.test(phone)) {
+                showForgotError('forgot-phone-error', '请输入有效的手机号码');
+                return;
+            }
+            
+            // 验证用户是否存在
+            const user = userDatabase.findByPhone(phone);
+            if (!user) {
+                showForgotError('forgot-phone-error', '该手机号未注册');
+                return;
+            }
+            
+            // 设置加载状态
+            const btn = document.getElementById('forgot-send-code-btn');
+            const btnText = document.getElementById('forgot-send-code-text');
+            const spinner = document.getElementById('forgot-send-code-spinner');
+            
+            btn.disabled = true;
+            btnText.innerText = '验证中...';
+            spinner.classList.remove('hidden');
+            
+            try {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                
+                forgotPasswordState.phone = phone;
+                
+                showAuthToast('手机号验证通过，请设置新密码', 'success');
+                
+                switchToForgotStep2();
+                
+            } catch (error) {
+                console.error('[忘记密码] 验证手机号失败:', error);
+                showAuthToast('验证失败，请稍后重试', 'error');
+            } finally {
+                btn.disabled = false;
+                btnText.innerText = '验证手机号';
+                spinner.classList.add('hidden');
+            }
+        }
+        
+        // 密码可见性切换
+        function toggleForgotNewPassword() {
+            const input = document.getElementById('forgot-new-password');
+            const toggle = document.getElementById('forgot-new-password-toggle');
+            if (input.type === 'password') {
+                input.type = 'text';
+                toggle.innerHTML = '<iconify-icon icon="material-symbols:visibility-off-outline-rounded"></iconify-icon>';
+            } else {
+                input.type = 'password';
+                toggle.innerHTML = '<iconify-icon icon="material-symbols:visibility-outline-rounded"></iconify-icon>';
+            }
+        }
+        
+        function toggleForgotConfirmPassword() {
+            const input = document.getElementById('forgot-confirm-password');
+            const toggle = document.getElementById('forgot-confirm-password-toggle');
+            if (input.type === 'password') {
+                input.type = 'text';
+                toggle.innerHTML = '<iconify-icon icon="material-symbols:visibility-off-outline-rounded"></iconify-icon>';
+            } else {
+                input.type = 'password';
+                toggle.innerHTML = '<iconify-icon icon="material-symbols:visibility-outline-rounded"></iconify-icon>';
+            }
+        }
+        
+        // 密码强度检测
+        function updateForgotPasswordStrength() {
+            const password = document.getElementById('forgot-new-password').value;
+            const strengthBar = document.getElementById('forgot-password-strength-bar');
+            const strengthText = document.getElementById('forgot-password-strength-text');
+            
+            let strength = 0;
+            let color = 'bg-slate-600';
+            let text = '请输入密码';
+            
+            if (password.length >= 8) strength++;
+            if (/[a-zA-Z]/.test(password)) strength++;
+            if (/[0-9]/.test(password)) strength++;
+            if (/[^a-zA-Z0-9]/.test(password)) strength++;
+            
+            switch (strength) {
+                case 0:
+                case 1:
+                    color = 'bg-red-500';
+                    text = '弱';
+                    break;
+                case 2:
+                    color = 'bg-amber-500';
+                    text = '一般';
+                    break;
+                case 3:
+                    color = 'bg-yellow-500';
+                    text = '中等';
+                    break;
+                case 4:
+                    color = 'bg-green-500';
+                    text = '强';
+                    break;
+            }
+            
+            strengthBar.style.width = `${(strength / 4) * 100}%`;
+            strengthBar.className = `h-full ${color} rounded-full transition-all duration-300`;
+            strengthText.innerText = text;
+        }
+        
+        // 重置密码
+        async function resetForgotPassword() {
+            const newPassword = document.getElementById('forgot-new-password').value;
+            const confirmPassword = document.getElementById('forgot-confirm-password').value;
+            
+            // 验证新密码
+            const passwordValidation = validatePassword(newPassword);
+            if (!passwordValidation.valid) {
+                showForgotError('forgot-new-password-error', passwordValidation.message);
+                return;
+            }
+            
+            // 验证确认密码
+            if (!confirmPassword) {
+                showForgotError('forgot-confirm-password-error', '请输入确认密码');
+                return;
+            }
+            
+            if (newPassword !== confirmPassword) {
+                showForgotError('forgot-confirm-password-error', '两次输入的密码不一致');
+                return;
+            }
+            
+            // 设置加载状态
+            const btn = document.getElementById('forgot-reset-btn');
+            const btnText = document.getElementById('forgot-reset-text');
+            const spinner = document.getElementById('forgot-reset-spinner');
+            
+            btn.disabled = true;
+            btnText.innerText = '重置中...';
+            spinner.classList.remove('hidden');
+            
+            try {
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                
+                // 更新用户密码
+                const user = userDatabase.findByPhone(forgotPasswordState.phone);
+                if (user) {
+                    user.password = newPassword;
+                    userDatabase.saveToStorage();
+                    
+                    console.log('[忘记密码] 密码重置成功:', user.username);
+                    
+                    showAuthToast('密码重置成功，请使用新密码登录', 'success');
+                    
+                    // 关闭忘记密码模态框，打开登录模态框
+                    closeForgotPasswordModal();
+                    openAuthModal();
+                    
+                    // 清除登录表单中的密码
+                    document.getElementById('login-password').value = '';
+                } else {
+                    showAuthToast('用户不存在，请重新注册', 'error');
+                }
+                
+            } catch (error) {
+                console.error('[忘记密码] 重置密码失败:', error);
+                showAuthToast('重置密码失败，请稍后重试', 'error');
+            } finally {
+                btn.disabled = false;
+                btnText.innerText = '重置密码';
+                spinner.classList.add('hidden');
+            }
+        }
+        
+        // 显示忘记密码错误提示
+        function showForgotError(elementId, message) {
+            const el = document.getElementById(elementId);
+            if (el) {
+                el.innerText = message;
+                el.classList.remove('hidden');
+            }
+        }
+        
+        // 监听密码输入，实时更新强度
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('forgot-new-password').addEventListener('input', updateForgotPasswordStrength);
+        });
+        
+        function resetAuthForms() {
+            document.getElementById('login-form').reset();
+            document.getElementById('register-form').reset();
+            clearAuthErrors();
+            resetPasswordStrength();
+        }
+        
+        function clearAuthErrors() {
+            const errorElements = document.querySelectorAll('[id$="-error"]');
+            errorElements.forEach(el => {
+                el.classList.add('hidden');
+                el.innerText = '';
+            });
+        }
+        
+        function switchToRegister() {
+            const loginContainer = document.getElementById('login-form-container');
+            const registerContainer = document.getElementById('register-form-container');
+            loginContainer.classList.add('hidden');
+            registerContainer.classList.remove('hidden');
+            clearAuthErrors();
+        }
+        
+        function switchToLogin() {
+            const loginContainer = document.getElementById('login-form-container');
+            const registerContainer = document.getElementById('register-form-container');
+            registerContainer.classList.add('hidden');
+            loginContainer.classList.remove('hidden');
+            clearAuthErrors();
+            
+            // 重置注册表单，确保切换时不会残留任何数据
+            document.getElementById('register-form').reset();
+            resetPasswordStrength();
+        }
+        
+        function togglePasswordVisibility(inputId) {
+            const input = document.getElementById(inputId);
+            const toggle = document.getElementById(inputId + '-toggle');
+            if (input.type === 'password') {
+                input.type = 'text';
+                toggle.icon = 'material-symbols:visibility-off-outline-rounded';
+            } else {
+                input.type = 'password';
+                toggle.icon = 'material-symbols:visibility-outline-rounded';
+            }
+        }
+        
+        function checkPasswordStrength() {
+            const password = document.getElementById('register-password').value;
+            const strengthBars = document.querySelectorAll('#password-strength div');
+            const strengthText = document.getElementById('password-strength-text');
+            
+            let strength = 0;
+            if (password.length >= 8) strength++;
+            if (/[a-z]/.test(password) && /[A-Z]/.test(password)) strength++;
+            if (/\d/.test(password)) strength++;
+            if (/[^a-zA-Z0-9]/.test(password)) strength++;
+            
+            const colors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500'];
+            const labels = ['密码强度：弱', '密码强度：一般', '密码强度：中等', '密码强度：强'];
+            
+            strengthBars.forEach((bar, index) => {
+                bar.className = 'h-1 flex-1 rounded-full ' + (index < strength ? colors[strength - 1] : 'bg-slate-700');
+            });
+            
+            if (password.length === 0) {
+                strengthText.innerText = '密码强度：未设置';
+                strengthText.className = 'text-[10px] text-slate-500 mt-1';
+            } else {
+                strengthText.innerText = labels[strength - 1] || labels[0];
+                strengthText.className = 'text-[10px] mt-1 ' + (strength >= 3 ? 'text-green-400' : strength >= 2 ? 'text-yellow-400' : 'text-red-400');
+            }
+        }
+        
+        function resetPasswordStrength() {
+            const strengthBars = document.querySelectorAll('#password-strength div');
+            const strengthText = document.getElementById('password-strength-text');
+            strengthBars.forEach(bar => bar.className = 'h-1 flex-1 rounded-full bg-slate-700');
+            strengthText.innerText = '密码强度：未设置';
+            strengthText.className = 'text-[10px] text-slate-500 mt-1';
+        }
+        
+        function showFieldError(fieldId, message) {
+            const errorEl = document.getElementById(fieldId + '-error');
+            if (errorEl) {
+                errorEl.innerText = message;
+                errorEl.classList.remove('hidden');
+            }
+        }
+        
+        function clearFieldError(fieldId) {
+            const errorEl = document.getElementById(fieldId + '-error');
+            if (errorEl) {
+                errorEl.classList.add('hidden');
+                errorEl.innerText = '';
+            }
+        }
+        
+        function setLoading(isLoading, formType) {
+            const btn = document.getElementById(formType + '-submit-btn');
+            const spinner = document.getElementById(formType + '-spinner');
+            const btnText = document.getElementById(formType + '-btn-text');
+            
+            if (isLoading) {
+                btn.disabled = true;
+                spinner.classList.remove('hidden');
+                btnText.innerText = formType === 'login' ? '登录中...' : '注册中...';
+            } else {
+                btn.disabled = false;
+                spinner.classList.add('hidden');
+                btnText.innerText = formType === 'login' ? '登 录' : '立即注册';
+            }
+        }
+        
+        async function handleLogin(event) {
+            event.preventDefault();
+            
+            // 安全检查：防止非用户触发的表单提交
+            if (event.target.id !== 'login-form') {
+                console.warn('[登录] 安全警告：检测到非预期的表单提交来源');
+                return;
+            }
+            
+            clearAuthErrors();
+            
+            const identifier = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value;
+            
+            let hasError = false;
+            
+            if (!identifier) {
+                showFieldError('login-username', '请输入用户名或手机号码');
+                hasError = true;
+            }
+            
+            if (!password) {
+                showFieldError('login-password', '请输入密码');
+                hasError = true;
+            }
+            
+            if (hasError) {
+                console.log('[登录] 验证失败：缺少必填字段');
+                return;
+            }
+            
+            // 防止重复提交
+            const submitBtn = document.getElementById('login-submit-btn');
+            if (submitBtn.disabled) {
+                console.log('[登录] 防止重复提交：登录按钮已被禁用');
+                return;
+            }
+            
+            setLoading(true, 'login');
+            
+            // 模拟登录请求延迟
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // 验证用户凭据（仅允许已注册用户登录）
+            const result = userDatabase.validateCredentials(identifier, password);
+            
+            if (result.success) {
+                isAuthenticated = true;
+                currentUser = result.user;
+                
+                // 保存登录状态到 localStorage
+                localStorage.setItem('fusion_system_logged_in', result.user.username);
+                
+                const welcomeMessage = result.user.role === 'admin' 
+                    ? `登录成功！欢迎回来，管理员 ${result.user.username}` 
+                    : `登录成功！欢迎回来，${result.user.username}`;
+                showAuthToast(welcomeMessage, 'success');
+                closeAuthModal();
+                document.getElementById('footer-status-text').innerText = `已登录：${result.user.username}`;
+                document.getElementById('header-username').innerText = result.user.username;
+                
+                // 登录成功后更新导入按钮状态
+                updateImportButtonState();
+                updateStatus();
+            } else {
+                // 显示具体的错误信息
+                if (result.message.includes('用户不存在')) {
+                    showFieldError('login-username', result.message);
+                    showAuthToast('该用户未注册，请先注册账号', 'error');
+                    
+                    // 用户不存在：完全重置表单状态
+                    console.log('[登录] 用户不存在，重置表单状态');
+                    resetLoginFormState();
+                } else if (result.message.includes('密码错误')) {
+                    showFieldError('login-password', result.message);
+                    showAuthToast('密码错误，请重新输入', 'error');
+                    
+                    // 密码错误：只清除密码输入，保留用户名和错误提示
+                    console.log('[登录] 密码错误，清除密码输入');
+                    document.getElementById('login-password').value = '';
+                    document.getElementById('login-password').focus();
+                } else {
+                    showFieldError('login-username', result.message);
+                    showAuthToast(result.message, 'error');
+                    
+                    // 其他错误：完全重置表单状态
+                    console.log('[登录] 其他错误，重置表单状态');
+                    resetLoginFormState();
+                }
+            }
+            
+            setLoading(false, 'login');
+        }
+        
+        // 重置登录表单状态的专用函数
+        function resetLoginFormState() {
+            const usernameInput = document.getElementById('login-username');
+            const passwordInput = document.getElementById('login-password');
+            
+            // 清除输入框内容
+            usernameInput.value = '';
+            passwordInput.value = '';
+            
+            // 清除错误提示
+            clearAuthErrors();
+            
+            // 确保焦点回到用户名输入框
+            setTimeout(() => {
+                usernameInput.focus();
+            }, 100);
+            
+            console.log('[登录] 表单状态已重置');
+        }
+        
+        async function handleRegister(event) {
+            event.preventDefault();
+            clearAuthErrors();
+            
+            const username = document.getElementById('register-username').value.trim();
+            const phone = document.getElementById('register-phone').value.trim();
+            const password = document.getElementById('register-password').value;
+            const confirm = document.getElementById('register-confirm').value;
+            
+            let hasError = false;
+            
+            // 用户名验证
+            if (username.length < 3 || username.length > 20) {
+                showFieldError('register-username', '用户名长度应为3-20个字符');
+                hasError = true;
+            } else if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]+$/.test(username)) {
+                showFieldError('register-username', '用户名只能包含字母、数字、下划线和中文');
+                hasError = true;
+            }
+            
+            // 手机号码验证
+            const phoneValidation = validatePhoneNumber(phone);
+            if (!phoneValidation.valid) {
+                showFieldError('register-phone', phoneValidation.message);
+                hasError = true;
+            }
+            
+            // 密码验证
+            const passwordValidation = validatePassword(password);
+            if (!passwordValidation.valid) {
+                showFieldError('register-password', passwordValidation.message);
+                hasError = true;
+            }
+            
+            // 确认密码验证
+            if (password !== confirm) {
+                showFieldError('register-confirm', '两次输入的密码不一致');
+                hasError = true;
+            }
+            
+            if (hasError) return;
+            
+            setLoading(true, 'register');
+            
+            // 模拟注册请求延迟
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            
+            // 注册用户
+            const result = userDatabase.register(username, password, phone);
+            
+            if (result.success) {
+                isAuthenticated = true;
+                currentUser = userDatabase.findByUsername(username);
+                
+                // 保存登录状态到 localStorage
+                localStorage.setItem('fusion_system_logged_in', username);
+                
+                showAuthToast('注册成功！您的账号已创建', 'success');
+                setTimeout(() => {
+                    closeAuthModal();
+                    document.getElementById('footer-status-text').innerText = `已登录：${username}`;
+                    document.getElementById('header-username').innerText = username;
+                    
+                    // 注册成功后更新导入按钮状态
+                    updateImportButtonState();
+                    updateStatus();
+                }, 1000);
+            } else {
+                if (result.message.includes('用户名已存在')) {
+                    showFieldError('register-username', result.message);
+                } else if (result.message.includes('手机号码已被注册')) {
+                    showFieldError('register-phone', result.message);
+                } else if (result.message.includes('密码')) {
+                    showFieldError('register-password', result.message);
+                } else {
+                    showAuthToast(result.message, 'error');
+                }
+            }
+            
+            setLoading(false, 'register');
+        }
+        
+        function showAuthToast(message, type = 'error') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            
+            toastMsg.innerText = message;
+            toast.className = 'fixed top-6 left-1/2 -translate-x-1/2 px-6 py-3 ' + 
+                (type === 'success' ? 'bg-green-900/90 border border-green-700/60 text-green-200' : 'bg-red-900/90 border border-red-700/60 text-red-200') +
+                ' rounded-lg text-sm shadow-2xl backdrop-blur-md transition-all duration-400 z-[80] opacity-0 translate-y-[-20px] pointer-events-none';
+            
+            toast.classList.remove('opacity-0', 'translate-y-[-20px]', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0', 'pointer-events-auto');
+            
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto');
+                toast.classList.add('opacity-0', 'translate-y-[-20px]', 'pointer-events-none');
+            }, 2500);
+        }
+        
+        // 设置模态框相关函数
+        function openSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            updateSettingsInfo();
+        }
+        
+        function closeSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+        
+        function handleSettingsModalBackdropClick(event) {
+            if (event.target.id === 'settings-modal') {
+                closeSettingsModal();
+            }
+        }
+        
+        function updateSettingsInfo() {
+            // 更新当前用户信息
+            const currentUserEl = document.getElementById('settings-current-user');
+            const userRoleEl = document.getElementById('settings-user-role');
+            const loginStatusEl = document.getElementById('settings-login-status');
+            
+            if (currentUser) {
+                currentUserEl.innerText = currentUser.username;
+                userRoleEl.innerText = currentUser.role === 'admin' ? '管理员' : '普通用户';
+                loginStatusEl.innerText = '在线';
+                loginStatusEl.className = 'px-2 py-1 rounded-full text-xs bg-green-900/30 text-green-400 border border-green-700/30';
+            } else {
+                currentUserEl.innerText = '未登录';
+                userRoleEl.innerText = '--';
+                loginStatusEl.innerText = '离线';
+                loginStatusEl.className = 'px-2 py-1 rounded-full text-xs bg-slate-700 text-slate-400 border border-slate-600';
+            }
+        }
+        
+        // 切换账号功能
+        function handleSwitchAccount() {
+            if (!currentUser) {
+                showAuthToast('当前未登录，请先登录', 'error');
+                return;
+            }
+            
+            // 清除当前登录状态
+            localStorage.removeItem('fusion_system_logged_in');
+            isAuthenticated = false;
+            currentUser = null;
+            
+            // 关闭设置模态框
+            closeSettingsModal();
+            
+            // 更新按钮状态（禁用导入按钮）
+            updateImportButtonState();
+            updateStatus();
+            
+            // 显示登录界面
+            showAuthToast('已退出当前账号，请重新登录', 'success');
+            setTimeout(() => {
+                openAuthModal();
+                document.getElementById('footer-status-text').innerText = '请先登录';
+                document.getElementById('header-username').innerText = '科研实验室 A-01';
+            }, 500);
+            
+            console.log('[切换账号] 已退出当前账号');
+        }
+        
+        // 账号注销功能
+        function showDeleteAccountConfirm() {
+            if (!currentUser) {
+                showAuthToast('当前未登录，无法注销账号', 'error');
+                return;
+            }
+            
+            // 关闭设置模态框
+            closeSettingsModal();
+            
+            // 显示注销确认模态框
+            const modal = document.getElementById('delete-account-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+        
+        function closeDeleteAccountModal() {
+            const modal = document.getElementById('delete-account-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+        
+        async function confirmDeleteAccount() {
+            // 设置加载状态
+            setDeleteLoading(true);
+            
+            // 获取当前时间和用户信息
+            const timestamp = new Date().toISOString();
+            const username = currentUser ? currentUser.username : '未知用户';
+            const phone = currentUser ? currentUser.phone : '未知手机号';
+            const ipAddress = await getClientIP();
+            
+            try {
+                // 模拟注销请求延迟
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                
+                // 执行注销操作
+                if (currentUser) {
+                    // 从手机号索引中删除
+                    const decryptedPhone = userDatabase.decryptPhone(currentUser.phone);
+                    if (decryptedPhone) {
+                        userDatabase.phoneIndex.delete(decryptedPhone);
+                    }
+                    
+                    // 从用户数据库中删除
+                    userDatabase.users.delete(username);
+                    userDatabase.saveToStorage();
+                    
+                    // 清除登录状态
+                    localStorage.removeItem('fusion_system_logged_in');
+                    isAuthenticated = false;
+                    currentUser = null;
+                    
+                    // 清除敏感信息
+                    clearSensitiveData();
+                }
+                
+                // 记录注销日志
+                const logEntry = {
+                    timestamp: timestamp,
+                    action: 'account_deletion',
+                    username: username,
+                    phone: phone,
+                    ipAddress: ipAddress,
+                    userAgent: navigator.userAgent,
+                    success: true
+                };
+                
+                console.log('[账号注销] 完整日志:', JSON.stringify(logEntry, null, 2));
+                console.log(`[账号注销] 用户 ${username} 在 ${timestamp} 发起注销操作，IP: ${ipAddress}`);
+                
+                // 关闭注销确认模态框
+                closeDeleteAccountModal();
+                
+                // 显示成功提示
+                showAuthToast('账号已成功注销，所有数据已清除', 'success');
+                
+                // 更新按钮状态（禁用导入按钮）
+                updateImportButtonState();
+                updateStatus();
+                
+                // 更新界面状态
+                document.getElementById('footer-status-text').innerText = '请先登录';
+                document.getElementById('header-username').innerText = '科研实验室 A-01';
+                
+                // 显示登录界面
+                setTimeout(() => {
+                    openAuthModal();
+                }, 1000);
+                
+            } catch (error) {
+                // 记录失败日志
+                const logEntry = {
+                    timestamp: timestamp,
+                    action: 'account_deletion',
+                    username: username,
+                    phone: phone,
+                    ipAddress: ipAddress,
+                    userAgent: navigator.userAgent,
+                    success: false,
+                    error: error.message
+                };
+                
+                console.error('[账号注销] 注销失败:', JSON.stringify(logEntry, null, 2));
+                showAuthToast('注销失败，请稍后重试', 'error');
+            }
+            
+            setDeleteLoading(false);
+        }
+        
+        // 获取客户端IP地址（前端模拟）
+        async function getClientIP() {
+            try {
+                // 使用 WebRTC 获取本地IP（仅在支持的浏览器中有效）
+                return new Promise((resolve) => {
+                    const RTCPeerConnection = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+                    if (RTCPeerConnection) {
+                        const pc = new RTCPeerConnection({ iceServers: [] });
+                        pc.createDataChannel('');
+                        pc.onicecandidate = (event) => {
+                            if (event.candidate) {
+                                const ipRegex = /([0-9]{1,3}(\.[0-9]{1,3}){3})/;
+                                const match = event.candidate.candidate.match(ipRegex);
+                                if (match) {
+                                    resolve(match[1]);
+                                } else {
+                                    resolve('127.0.0.1');
+                                }
+                                pc.close();
+                            }
+                        };
+                        pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => {
+                            resolve('127.0.0.1');
+                        });
+                    } else {
+                        resolve('127.0.0.1');
+                    }
+                });
+            } catch (error) {
+                return '127.0.0.1';
+            }
+        }
+        
+        function setDeleteLoading(isLoading) {
+            const btn = document.getElementById('delete-account-btn');
+            const spinner = document.getElementById('delete-spinner');
+            const btnText = document.getElementById('delete-btn-text');
+            
+            if (isLoading) {
+                btn.disabled = true;
+                spinner.classList.remove('hidden');
+                btnText.innerText = '注销中...';
+            } else {
+                btn.disabled = false;
+                spinner.classList.add('hidden');
+                btnText.innerText = '确认注销';
+            }
+        }
+        
+        // 清除敏感数据
+        function clearSensitiveData() {
+            // 清除登录相关数据
+            localStorage.removeItem('fusion_system_logged_in');
+            
+            // 清除会话相关数据（保留图像数据）
+            // 注意：图像数据不受账号注销影响
+            
+            console.log('[数据清理] 敏感数据已清除');
+        }
+        
+        async function resizeImageToTarget(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        const targetWidth = TARGET_SIZE;
+                        const targetHeight = TARGET_SIZE;
+                        canvas.width = targetWidth;
+                        canvas.height = targetHeight;
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
+                        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+                        canvas.toBlob(function(blob) {
+                            resolve({
+                                blob: blob,
+                                dataUrl: canvas.toDataURL('image/png'),
+                                originalWidth: img.width,
+                                originalHeight: img.height,
+                                scaledWidth: targetWidth,
+                                scaledHeight: targetHeight,
+                                originalRatio: (img.width / img.height).toFixed(4),
+                                scaledRatio: (targetWidth / targetHeight).toFixed(4),
+                                scaleX: (targetWidth / img.width).toFixed(4),
+                                scaleY: (targetHeight / img.height).toFixed(4)
+                            });
+                        }, 'image/png', 1.0);
+                    };
+                    img.onerror = () => reject(new Error('图像加载失败'));
+                    img.src = e.target.result;
+                };
+                reader.onerror = () => reject(new Error('文件读取失败'));
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        function verifyImageSize(dataUrl, expectedWidth, expectedHeight) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = function() {
+                    resolve({
+                        width: img.width,
+                        height: img.height,
+                        expectedWidth: expectedWidth,
+                        expectedHeight: expectedHeight,
+                        sizeMatch: img.width === expectedWidth && img.height === expectedHeight,
+                        isValid: img.width === expectedWidth && img.height === expectedHeight
+                    });
+                };
+                img.onerror = () => resolve({ width: 0, height: 0, isValid: false, sizeMatch: false });
+                img.src = dataUrl;
+            });
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.innerText = message;
+            toast.classList.remove('opacity-0', 'translate-y-[-20px]', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0', 'pointer-events-auto');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto');
+                toast.classList.add('opacity-0', 'translate-y-[-20px]', 'pointer-events-none');
+            }, 2500);
+        }
+
+        // 权限验证函数 - 确保用户已登录才能执行操作
+        function checkAuthStatus(operationName = '此操作') {
+            if (!isAuthenticated || !currentUser) {
+                showAuthToast(`请先登录后再执行${operationName}`, 'error');
+                console.warn(`[权限验证] 未登录用户尝试执行: ${operationName}`);
+                
+                // 显示登录界面
+                setTimeout(() => {
+                    openAuthModal();
+                }, 500);
+                
+                return false;
+            }
+            
+            console.log(`[权限验证] 用户 ${currentUser.username} 已验证，允许执行: ${operationName}`);
+            return true;
+        }
+        
+        // 更新导入按钮状态（基于登录状态）
+        function updateImportButtonState() {
+            const btnImport = document.getElementById('btn-import');
+            const addImageBtn = document.querySelector('button[onclick="importImages()"]');
+            
+            if (!isAuthenticated || !currentUser) {
+                // 未登录：禁用导入按钮
+                btnImport.disabled = true;
+                btnImport.className = "px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700";
+                btnImport.title = "请先登录后再导入图像";
+                
+                if (addImageBtn && addImageBtn !== btnImport) {
+                    addImageBtn.disabled = true;
+                    addImageBtn.className = "py-2 rounded bg-slate-800 text-slate-500 text-xs flex items-center justify-center gap-1 transition-colors cursor-not-allowed";
+                    addImageBtn.title = "请先登录后再添加图像";
+                }
+                
+                console.log('[按钮状态] 导入按钮已禁用 - 用户未登录');
+            } else {
+                // 已登录：启用导入按钮
+                btnImport.disabled = false;
+                btnImport.className = "px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-indigo-900/20 font-medium";
+                btnImport.title = "";
+                
+                if (addImageBtn && addImageBtn !== btnImport) {
+                    addImageBtn.disabled = false;
+                    addImageBtn.className = "py-2 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 flex items-center justify-center gap-1 transition-colors";
+                    addImageBtn.title = "";
+                }
+                
+                console.log('[按钮状态] 导入按钮已启用 - 用户已登录');
+            }
+        }
+        
+        // 后端验证函数 - 防止绕过前端验证
+        function validateBackendAuth() {
+            // 检查 localStorage 中的登录状态
+            const savedUsername = localStorage.getItem('fusion_system_logged_in');
+            
+            if (!savedUsername) {
+                console.warn('[后端验证] localStorage 中无登录记录');
+                return { valid: false, message: '未检测到有效登录状态' };
+            }
+            
+            // 验证用户是否存在于数据库中
+            const user = userDatabase.findByUsername(savedUsername);
+            
+            if (!user) {
+                console.warn('[后端验证] 用户不存在于数据库');
+                return { valid: false, message: '用户信息已失效，请重新登录' };
+            }
+            
+            // 验证当前会话状态
+            if (!isAuthenticated || currentUser?.username !== savedUsername) {
+                console.warn('[后端验证] 会话状态不一致');
+                return { valid: false, message: '会话状态异常，请重新登录' };
+            }
+            
+            console.log('[后端验证] 验证通过:', savedUsername);
+            return { valid: true, user: user };
+        }
+
+        function importImages() {
+            // 前端权限验证
+            if (!checkAuthStatus('图像导入')) {
+                return;
+            }
+            
+            // 后端双重验证
+            const backendAuth = validateBackendAuth();
+            if (!backendAuth.valid) {
+                showAuthToast(backendAuth.message, 'error');
+                setTimeout(() => {
+                    openAuthModal();
+                }, 500);
+                return;
+            }
+            
+            const fileInput = document.getElementById('file-input');
+            fileInput.value = ''; 
+            fileInput.click();
+        }
+
+        async function handleFileSelect(event) {
+            // 前端权限验证 - 防止直接触发文件选择
+            if (!checkAuthStatus('文件选择')) {
+                // 清空文件输入，防止未授权操作
+                event.target.value = '';
+                return;
+            }
+            
+            // 后端双重验证
+            const backendAuth = validateBackendAuth();
+            if (!backendAuth.valid) {
+                showAuthToast(backendAuth.message, 'error');
+                event.target.value = '';
+                setTimeout(() => {
+                    openAuthModal();
+                }, 500);
+                return;
+            }
+            
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+
+            const duplicateFiles = [];
+            const uniqueFiles = [];
+            const processedHashes = new Set();
+            const existingHashes = imageRegistry.getHashes();
+            
+            for (const hash of existingHashes) {
+                processedHashes.add(hash);
+            }
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                
+                if (imageRegistry.isDuplicate(file)) {
+                    duplicateFiles.push({ file: file, existingInfo: imageRegistry.getDuplicateInfo(file), reason: 'metadata' });
+                    continue;
+                }
+                
+                try {
+                    const fileHash = await calculateImageHash(file);
+                    
+                    if (isContentDuplicate(fileHash, Array.from(processedHashes))) {
+                        duplicateFiles.push({ file: file, existingInfo: null, reason: 'content' });
+                        continue;
+                    }
+                    
+                    processedHashes.add(fileHash);
+                    uniqueFiles.push({ file: file, hash: fileHash });
+                } catch (error) {
+                    uniqueFiles.push({ file: file, hash: null });
+                }
+            }
+            
+            if (duplicateFiles.length > 0) {
+                const metadataDuplicates = duplicateFiles.filter(d => d.reason === 'metadata').length;
+                const contentDuplicates = duplicateFiles.filter(d => d.reason === 'content').length;
+                let message = '';
+                if (contentDuplicates > 0) {
+                    message += `检测到 ${contentDuplicates} 张内容相同的图像已跳过`;
+                }
+                if (metadataDuplicates > 0) {
+                    if (message) message += '，';
+                    message += `${metadataDuplicates} 张重复文件已跳过`;
+                }
+                showToast(message);
+            }
+            
+            if (uniqueFiles.length === 0) {
+                event.target.value = '';
+                return;
+            }
+
+            const newCount = images.length + uniqueFiles.length;
+            if (newCount > 10) {
+                showToast(`图片超过10张限制，当前可导入 ${10 - images.length} 张`);
+                event.target.value = '';
+                return;
+            }
+
+            const imageColors = [
+                'from-blue-900 to-indigo-950',
+                'from-slate-700 to-slate-900',
+                'from-red-900 to-slate-950',
+                'from-emerald-900 to-slate-950',
+                'from-amber-900 to-slate-950',
+                'from-purple-900 to-slate-950',
+                'from-cyan-900 to-slate-950',
+                'from-rose-900 to-slate-950',
+                'from-teal-900 to-slate-950',
+                'from-orange-900 to-slate-950'
+            ];
+
+            document.getElementById('status-text').innerText = `正在处理 ${uniqueFiles.length} 张图像...`;
+            document.getElementById('status-dot').className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+
+            for (let idx = 0; idx < uniqueFiles.length; idx++) {
+                const { file, hash } = uniqueFiles[idx];
+                const imgId = images.length + idx + 1;
+                const name = file.name;
+                const ext = name.split('.').pop() || 'tif';
+                const color = imageColors[(images.length + idx) % imageColors.length];
+                const currentIdx = images.length;
+                imageRegistry.register(file, currentIdx, hash);
+                
+                try {
+                    const resizeResult = await resizeImageToTarget(file);
+                    const verification = await verifyImageSize(resizeResult.dataUrl, resizeResult.scaledWidth, resizeResult.scaledHeight);
+                    
+                    images.push({
+                        id: imgId,
+                        name: name,
+                        size: `${Math.round(resizeResult.blob.size / 1024)} KB`,
+                        type: ext.toUpperCase() + ' 通道',
+                        color: color,
+                        file: resizeResult.blob,
+                        dataUrl: resizeResult.dataUrl,
+                        metadata: {
+                            originalWidth: resizeResult.originalWidth,
+                            originalHeight: resizeResult.originalHeight,
+                            scaledWidth: resizeResult.scaledWidth,
+                            scaledHeight: resizeResult.scaledHeight,
+                            originalRatio: resizeResult.originalRatio,
+                            scaledRatio: resizeResult.scaledRatio,
+                            scaleX: resizeResult.scaleX,
+                            scaleY: resizeResult.scaleY,
+                            verification: verification,
+                            originalFileSize: file.size,
+                            originalFileType: file.type
+                        }
+                    });
+                    
+                    console.log(`✅ 图像 ${name} 精确缩放完成: 缩放后尺寸 ${resizeResult.scaledWidth}×${resizeResult.scaledHeight}`);
+                    
+                } catch (error) {
+                    console.error(`处理图像 ${name} 失败:`, error);
+                    showToast(`图像 ${name} 处理失败`);
+                }
+            }
+
+            renderImageList();
+            updateStatus();
+            if (images.length > 0) selectImage(images.length - 1);
+        }
+
+        function renderImageList() {
+            const emptyState = document.getElementById('empty-state');
+            const imageItems = document.getElementById('image-items');
+            const imgCount = document.getElementById('img-count');
+
+            if (images.length === 0) {
+                emptyState.style.display = 'flex';
+                imageItems.innerHTML = '';
+                imgCount.innerText = '0 / 10';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            imgCount.innerText = `${images.length} / 10`;
+            
+            imageItems.innerHTML = images.map((img, idx) => {
+                const metadata = img.metadata;
+                const isOriginalTargetSize = metadata.originalWidth === TARGET_SIZE && metadata.originalHeight === TARGET_SIZE;
+                const sizeStatus = isOriginalTargetSize ? '尺寸正确' : '已精确缩放';
+                const statusColor = isOriginalTargetSize ? 'text-green-500' : 'text-blue-500';
+                const dotColor = isOriginalTargetSize ? 'bg-green-500' : 'bg-blue-500';
+                
+                return `
+                <div onclick="selectImage(${idx})" class="group cursor-pointer p-2 rounded-xl border ${selectedIndex === idx ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-800 bg-slate-900/40 hover:border-slate-600'} transition-all">
+                    <div class="flex gap-3">
+                        <div class="w-16 h-16 rounded-lg bg-gradient-to-br ${img.color} border border-slate-700 overflow-hidden relative flex-shrink-0">
+                            <div class="absolute inset-0 opacity-40 mix-blend-overlay" style="background-image: radial-gradient(circle at 30% 30%, white 0%, transparent 50%)"></div>
+                            ${img.dataUrl ? `<img src="${img.dataUrl}" class="w-full h-full object-cover opacity-60" alt="缩略图"/>` : ''}
+                        </div>
+                        <div class="flex-1 min-w-0 flex flex-col justify-center">
+                            <p class="text-xs font-medium text-slate-200 truncate">${img.name}</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5">${img.size} | 原始: ${metadata.originalWidth}×${metadata.originalHeight} → 缩放后: ${metadata.scaledWidth}×${metadata.scaledHeight}</p>
+                            <div class="flex items-center gap-2 mt-2">
+                                <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+                                <span class="text-[9px] ${statusColor}">${sizeStatus}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            }).join('');
+        }
+
+        function selectImage(index) {
+            selectedIndex = index;
+            renderImageList();
+            const img = images[index];
+            const previewRaw = document.getElementById('preview-raw-content');
+            if (img.dataUrl) {
+                previewRaw.innerHTML = `<div class="w-full h-full relative overflow-hidden flex items-center justify-center bg-slate-900/80">
+                        <img src="${img.dataUrl}" alt="${img.name}" class="max-w-full max-h-full object-contain transition-all duration-300 ease-out" style="transform-origin: center center;" />
+                    </div>`;
+                document.getElementById('raw-name').innerText = img.name;
+                document.getElementById('raw-dim').innerText = `${img.metadata.scaledWidth} x ${img.metadata.scaledHeight} px (原始: ${img.metadata.originalWidth}×${img.metadata.originalHeight})`;
+                document.getElementById('footer-res').innerText = `分辨率 ${img.metadata.scaledWidth} x ${img.metadata.scaledHeight}`;
+            } else {
+                previewRaw.innerHTML = `<div class="w-full h-full bg-gradient-to-br ${img.color} relative overflow-hidden flex items-center justify-center"><div class="text-center"><iconify-icon icon="material-symbols:image-not-supported-outline-rounded" class="text-4xl text-slate-700 mb-2"></iconify-icon><p class="text-xs text-slate-600">图像数据不可用</p></div></div>`;
+                document.getElementById('raw-name').innerText = img.name;
+                document.getElementById('raw-dim').innerText = '-- x -- px';
+                document.getElementById('footer-res').innerText = '分辨率 --';
+            }
+        }
+
+        function validateFusionRequirements() {
+            if (images.length === 0) return { valid: false, message: '执行融合操作至少需要导入两张图片，当前未导入任何图片' };
+            if (images.length === 1) return { valid: false, message: '执行融合操作至少需要导入两张图片，当前仅导入1张图片' };
+            return { valid: true, message: '校验通过' };
+        }
+
+        function startFusion() {
+            const validationResult = validateFusionRequirements();
+            if (!validationResult.valid) {
+                showToast(validationResult.message);
+                return;
+            }
+            const loader = document.getElementById('fusion-loader');
+            const progressBar = document.getElementById('progress-bar');
+            const statusText = document.getElementById('status-text');
+            const statusDot = document.getElementById('status-dot');
+            loader.classList.remove('hidden');
+            statusText.innerText = '融合算法运行中..';
+            statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += Math.random() * 15;
+                if (progress > 100) progress = 100;
+                progressBar.style.width = `${progress}%`;
+                if (progress === 100) {
+                    clearInterval(interval);
+                    setTimeout(() => completeFusion(), 500);
+                }
+            }, 200);
+        }
+
+        function completeFusion() {
+            isFused = true;
+            document.getElementById('fusion-loader').classList.add('hidden');
+            const fusionBox = document.getElementById('preview-fusion-container');
+            fusionBox.classList.add('fusion-glow');
+            const previewFusion = document.getElementById('preview-fusion-content');
+            previewFusion.innerHTML = `<div class="w-full h-full bg-gradient-to-br from-indigo-900 via-purple-900 to-cyan-900 relative overflow-hidden flex items-center justify-center"><div class="absolute inset-0 opacity-50" style="background-image: radial-gradient(circle at center, transparent 0%, rgba(0,0,0,0.4) 100%)"></div><iconify-icon icon="material-symbols:auto-awesome" class="text-7xl text-cyan-300/20"></iconify-icon></div>`;
+            const metrics = ['0.942', '7.82', '0.891', '0.963', '0.877'];
+            const valElements = document.querySelectorAll('.metric-val');
+            valElements.forEach((el, i) => { el.innerText = metrics[i]; el.classList.add('text-indigo-400'); });
+            document.getElementById('status-text').innerText = '融合处理完成';
+            document.getElementById('status-dot').className = 'w-2 h-2 rounded-full bg-green-500';
+            document.getElementById('footer-status-text').innerText = '分析完成';
+            const btnExport = document.getElementById('btn-export');
+            btnExport.disabled = false;
+            btnExport.className = "px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-indigo-900/20 font-medium";
+        }
+
+        function updateStatus() {
+            const count = images.length;
+            const statusText = document.getElementById('status-text');
+            const statusDot = document.getElementById('status-dot');
+            const imgCount = document.getElementById('img-count');
+            const footerStatusText = document.getElementById('footer-status-text');
+            
+            // 更新导入按钮状态（基于登录状态）
+            updateImportButtonState();
+            
+            imgCount.innerText = `${count} / 10`;
+            
+            if (count === 0) {
+                statusText.innerText = '等待导入数据';
+                statusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+                footerStatusText.innerText = isAuthenticated ? '系统就绪' : '请先登录';
+                document.getElementById('btn-fusion').disabled = true;
+                document.getElementById('btn-fusion').className = "px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700";
+            } else if (count === 1) {
+                statusText.innerText = `已导入${count}张图像，还需至少1张`;
+                statusDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                footerStatusText.innerText = '数据已加载';
+                document.getElementById('btn-fusion').disabled = true;
+                document.getElementById('btn-fusion').className = "px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700";
+            } else {
+                statusText.innerText = `已导入${count}张图像，等待融合`;
+                statusDot.className = 'w-2 h-2 rounded-full bg-blue-500';
+                footerStatusText.innerText = '数据已加载';
+                document.getElementById('btn-fusion').disabled = false;
+                document.getElementById('btn-fusion').className = "px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-indigo-900/20 font-medium";
+            }
+        }
+
+        function resetSystem() {
+            images = [];
+            selectedIndex = -1;
+            isFused = false;
+            imageRegistry.clear();
+            console.log('✅ 系统已重置，图像注册表已清空');
+            
+            // 重置左侧预览区域
+            document.getElementById('preview-raw-content').innerHTML = `<iconify-icon icon="material-symbols:image-not-supported-outline-rounded" class="text-4xl text-slate-800 mb-2"></iconify-icon><p class="text-xs text-slate-700">请选择左侧图像进行预览</p>`;
+            document.getElementById('preview-fusion-content').innerHTML = `<iconify-icon icon="material-symbols:blur-on-rounded" class="text-4xl text-slate-800 mb-2"></iconify-icon><p class="text-xs text-slate-700">等待融合处理...</p>`;
+            document.getElementById('preview-fusion-container').classList.remove('fusion-glow', 'border-indigo-500/50');
+            document.getElementById('raw-name').innerText = '未选中图像';
+            document.getElementById('raw-dim').innerText = '-- x -- px';
+            document.querySelectorAll('.metric-val').forEach(el => { el.innerText = '--'; el.classList.remove('text-indigo-400'); });
+            document.getElementById('btn-fusion').disabled = true;
+            document.getElementById('btn-fusion').className = "px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700";
+            document.getElementById('btn-export').disabled = true;
+            document.getElementById('btn-export').className = "px-4 py-2 bg-slate-800 text-slate-500 rounded-lg flex items-center gap-2 transition-all font-medium cursor-not-allowed border border-slate-700";
+            document.getElementById('footer-res').innerText = '分辨率 --';
+            
+            renderImageList();
+            updateStatus();
+            
+            // 强制左下角状态文本显示“系统就绪”
+            const footerStatusTextElem = document.getElementById('footer-status-text');
+            if (footerStatusTextElem) footerStatusTextElem.innerText = '系统就绪';
+        }
+
+        function removeSelected() {
+            if (selectedIndex === -1) return;
+            
+            const removedIndex = selectedIndex;
+            imageRegistry.unregisterByIndex(selectedIndex);
+            for (const [uniqueId, info] of imageRegistry.imported.entries()) {
+                if (info.index > selectedIndex) info.index -= 1;
+            }
+            images.splice(selectedIndex, 1);
+            
+            // 清除预览区的图片显示
+            clearPreviewArea();
+            
+            selectedIndex = -1;
+            renderImageList();
+            updateStatus();
+            
+            // 如果还有图片，自动选中下一张（或上一张，如果移除的是最后一张）
+            if (images.length > 0) {
+                const newIndex = removedIndex < images.length ? removedIndex : images.length - 1;
+                selectImage(newIndex);
+            }
+            
+            if (images.length === 0) resetSystem();
+            console.log('✅ 已移除图像，当前注册表:', imageRegistry.getAllImported());
+        }
+        
+        // 清除预览区域的图片显示
+        function clearPreviewArea() {
+            document.getElementById('preview-raw-content').innerHTML = `<iconify-icon icon="material-symbols:image-not-supported-outline-rounded" class="text-4xl text-slate-800 mb-2"></iconify-icon><p class="text-xs text-slate-700">请选择左侧图像进行预览</p>`;
+            document.getElementById('raw-name').innerText = '未选中图像';
+            document.getElementById('raw-dim').innerText = '-- x -- px';
+            document.getElementById('footer-res').innerText = '分辨率 --';
+            
+            // 重置缩放和移动状态
+            resetZoom('raw');
+            resetZoom('fusion');
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

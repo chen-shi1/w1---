@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Data (避免将本地数据打包进镜像)
+uploads/
+output/
+data/
+
+# Documentation
+*.md
+!README.md
+
+# 其他
+Dockerfile
+docker-compose.yml
+.dockerignore
